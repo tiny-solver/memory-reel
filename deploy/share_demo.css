@@ -4,18 +4,21 @@
   border-radius: 8px; background: var(--white); color: var(--forest);
 }
 .workflow-nav strong { font-size: 14px; }
-.workflow-links { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
-.workflow-links a { padding-block: 5px; text-underline-offset: .2em; }
+.demo-sidebar-footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 2px 8px; margin-top: auto; padding-top: 10px; border-top: 1px solid #426053;
+  font-size: 11px;
+}
+.demo-sidebar-label { color: #bbc7ad; white-space: nowrap; }
+.demo-sidebar-links { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.demo-sidebar-links a { padding-block: 7px; text-underline-offset: .2em; white-space: nowrap; }
 .workflow-switch { display: flex; padding: 3px; gap: 4px; border: 1px solid var(--rule); border-radius: 7px; }
 .workflow-switch a { padding: 4px 11px; border-radius: 4px; font-size: 13px; font-weight: 700; text-decoration: none; }
 .workflow-switch a[aria-current="page"] { color: #fff; background: #234839; }
 .share-showcase { display: block; }
-.share-showcase .share-header, .share-showcase .workflow-nav, .share-main { max-width: 1040px; margin-inline: auto; }
-.share-showcase .share-header { padding: 20px 0 10px; display: flex; align-items: center; justify-content: space-between; }
-.share-showcase .share-header .wordmark { padding: 0; }
-.share-showcase .share-header .reel { color: #43664c; }
-.share-showcase .share-header > span { color: var(--ink); font-size: 13px; }
-.share-showcase .workflow-nav { margin: 10px auto 0; }
+.share-workspace { padding: 15px 24px 0; }
+.share-showcase .workflow-nav, .share-main { max-width: 1040px; margin-inline: auto; }
+.share-showcase .workflow-nav { margin-top: 0; }
 .share-main { padding: 40px 0 55px; }
 .share-intro { margin-bottom: 24px; }
 .share-intro h1 { max-width: 24ch; margin: 0 0 8px; font-size: clamp(30px, 5vw, 49px); line-height: 1.14; letter-spacing: -.045em; }
@@ -34,11 +37,11 @@
 .share-link-result { border-top: 1px solid var(--rule); margin-top: 15px; }
 .share-link-result p { margin: 6px 0 0; }
 .share-explainer { max-width: 68ch; margin: 20px 0 0; color: var(--ink); line-height: 1.55; }
-@media (max-width: 1120px) {
-  .share-showcase .share-header, .share-showcase .workflow-nav, .share-main { margin-inline: 24px; }
+@media (max-width: 760px) {
+  .demo-sidebar-footer { margin-top: 0; padding-top: 3px; justify-content: flex-start; gap: 2px 12px; }
+  .share-workspace { padding-inline: 15px; }
 }
 @media (max-width: 680px) {
   .workflow-nav { margin-inline: 13px; }
   .share-layout { grid-template-columns: minmax(0, 1fr); }
-  .share-showcase .share-header, .share-showcase .workflow-nav, .share-main { margin-inline: 15px; }
 }

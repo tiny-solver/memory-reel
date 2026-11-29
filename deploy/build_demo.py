@@ -18,11 +18,18 @@ def workflow_nav(active):
     return (
         '<nav class="workflow-nav" aria-label="Memory Reel 이용 흐름">'
         '<strong>샘플로 만들고 <span aria-hidden="true">→</span><span class="sr-only"> 나서 </span> 공유하기</strong>'
-        '<div class="workflow-switch">' + "".join(tabs) + '</div>'
-        '<div class="workflow-links">'
-        '<a href="https://github.com/tiny-solver/memory-reel">GitHub 오픈소스</a>'
-        '<a href="https://tinysolver.me/">타이니솔버</a></div></nav>'
+        '<div class="workflow-switch">' + "".join(tabs) + '</div></nav>'
     )
+
+
+SIDEBAR_FOOTER = (
+    '<div class="demo-sidebar-footer">'
+    '<span class="demo-sidebar-label">공개 데모</span>'
+    '<nav class="demo-sidebar-links" aria-label="프로젝트 링크">'
+    '<a href="https://github.com/tiny-solver/memory-reel" aria-label="GitHub 오픈소스">GitHub</a>'
+    '<a href="https://tinysolver.me/">타이니솔버</a>'
+    '</nav></div>'
+)
 
 
 def build(output, version, stage):
@@ -74,8 +81,9 @@ def build(output, version, stage):
                         '<span id="location">공개 체험</span>')
     html = html.replace('<button class="button line top-connect" data-connect><span aria-hidden="true">+</span> 폴더 연결</button>',
                         '<a class="button line release" href="/notices">새 소식</a>')
-    html = html.replace('원본 사진은 연결한 폴더에 있어요.',
-                        '가상 사진으로 만든 공개 체험')
+    footer_start = html.index('    <div class="local">')
+    footer_end = html.index('  </aside>', footer_start)
+    html = html[:footer_start] + f'    {SIDEBAR_FOOTER}\n' + html[footer_end:]
     html = html.replace('사람과 날짜로 사진을 찾고,<br>고른 순간을 촬영순으로 이어 보세요.',
                         '내 AI 에이전트에게 맡기면 내 컴퓨터의 사진을 이렇게 정리하고<br>'
                         '앨범 영상으로 만들 수 있어요. 완성한 영상의 공유도 샘플로 체험할 수 있어요.')
@@ -88,17 +96,13 @@ def build(output, version, stage):
                         '</aside>\n    </main>\n'
                         f'{start_local}'
                         '    <footer class="public-footer">\n'
-                        '      <div class="public-links">\n'
-                        '        <a href="https://tinysolver.me/">만든 곳 · 타이니솔버</a>\n'
-                        '        <a class="button line" href="https://github.com/tiny-solver/memory-reel#local-studio">설치와 사용법</a>\n'
                         f'        <a href="/notices">{shown_version}</a>\n'
-                        '      </div>\n'
                         '    </footer>')
     css = (WEB / "style.css").read_text(encoding="utf-8") + """
 .public-demo #nav-library, .public-demo .sidebar-sources, .public-demo [data-connect],
 .public-demo #audio-toggle, .public-demo #audio-field { display: none !important; }
 .public-demo .nav { grid-template-columns: 1fr; }
-.public-demo .public-footer { border-top: 1px solid var(--rule); display: flex; gap: 16px; justify-content: space-between; margin: 0 29px; padding: 19px 0 24px; }
+.public-demo .public-footer { border-top: 1px solid var(--rule); margin: 0 29px; padding: 19px 0 24px; font-size: 11px; }
 .hero-start { display: inline-block; color: var(--white); margin-top: 13px; font-size: 13px; font-weight: 700; text-underline-offset: .25em; }
 .start-local { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; margin: 20px 29px; padding: 24px; border: 1px solid var(--rule); border-radius: 12px; background: var(--white); }
 .start-local h2, .start-local h3 { margin: 0 0 10px; }
@@ -110,14 +114,13 @@ def build(output, version, stage):
 .start-prompt textarea { width: 100%; min-height: 136px; margin: 8px 0; resize: vertical; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 7px; padding: 10px; font: inherit; font-size: 13px; line-height: 1.4; }
 .start-prompt #copy-agent-status { display: inline; margin-left: 6px; font-size: 13px; }
 .start-sharing, .start-source, .start-frame { border-top: 1px solid var(--rule); padding-top: 15px; }
-.public-links { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 11px; }
 .start-frame { grid-column: 1 / -1; }
 .release { flex: 0 0 auto; }
 .notice-page { max-width: 650px; padding: 28px 19px; margin: auto; line-height: 1.6; }
 .notice-page article { margin-top: 24px; padding-top: 15px; border-top: 1px solid var(--rule); }
 @media (max-width: 760px) {
   .public-demo .nav { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .public-demo .public-footer { margin: 0 13px; flex-direction: column; }
+  .public-demo .public-footer { margin-inline: 13px; }
   .start-local { grid-template-columns: 1fr; margin: 18px 13px; padding: 17px; }
 }
 """
@@ -128,6 +131,7 @@ def build(output, version, stage):
     share = (ROOT / "deploy" / "share_demo.html").read_text(encoding="utf-8")
     for token, content in {
         "__WORKFLOW_NAV__": workflow_nav("share"),
+        "__SIDEBAR_FOOTER__": SIDEBAR_FOOTER,
         "__SAMPLE_VIDEO__": "/" + sample_video,
         "__SAMPLE_POSTER__": "/" + photos[0]["file"],
         "__STYLES__": "/" + styles,
