@@ -27,3 +27,5 @@ dist/
 !src/memory_reel/web/demo/*.jpg
 
 !src/memory_reel/web/demo/sample.mp4
+!/deploy/github.png
+!/deploy/tinysolver.png
