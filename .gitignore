@@ -23,3 +23,5 @@ dist/
 *.onnx
 *.tar
 *.tar.gz
+
+!src/memory_reel/web/demo/*.jpg

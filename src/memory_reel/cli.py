@@ -146,6 +146,13 @@ def parser():
     reviewed.add_argument("--font", type=Path)
     reviewed.add_argument("--force", action="store_true")
 
+    studio = commands.add_parser("studio", help="Open a local photo library and reel editor.")
+    studio.add_argument("--port", type=int, default=8765, help="Loopback-only HTTP port.")
+    studio.add_argument("--people-db", type=Path, help="Reuse a local YuNet + SFace face index.")
+    studio.add_argument("--models", type=Path, default=default / "memory-reel" / "models")
+    studio.add_argument("--research-models", type=Path,
+                        help="Existing buffalo_l weights directory, for non-commercial research.")
+
     demo = commands.add_parser("demo", help="Generate original sample pictures and run the complete workflow.")
     demo.add_argument("folder", type=Path)
     return root
@@ -372,6 +379,15 @@ def run(args):
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
+        if args.command == "studio":
+            from .studio import serve
+
+            if not 0 <= args.port <= 65535:
+                raise ValueError("Use a port between 0 and 65535.")
+            if args.people_db and args.research_models:
+                raise ValueError("The research model uses a separate face index.")
+            serve(args.db, args.port, args.people_db, args.models, args.research_models)
+            return 0
         result = run(args)
     except (OSError, ValueError, RuntimeError, sqlite3.Error, subprocess.CalledProcessError, tarfile.TarError) as error:
         print(f"memory-reel: {error}", file=sys.stderr)

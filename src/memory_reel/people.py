@@ -143,15 +143,15 @@ def decode(source):
     return Image.open(BytesIO(source.data))
 
 
-def analyze(engine, source):
+def analyze(engine, source, maximum=512):
     item = source.item
     day, day_source, status, features = None, "exif", "ok", []
     try:
         with decode(source) as original:
             day = catalog.camera_day(original)
-            original.draft("RGB", (512, 512))
+            original.draft("RGB", (maximum, maximum))
             image = ImageOps.exif_transpose(original)
-            features = engine.features(image)
+            features = engine.features(image, maximum=maximum)
     except IMAGE_ERRORS:
         status = "unreadable"
     except engine.cv.error:
@@ -208,16 +208,17 @@ def open_index(path):
     return conn
 
 
-def index(conn, root, images, folder, workers, progress=False, prune=False):
+def index(conn, root, images, folder, workers, progress=False, prune=False, *, engine_type=Engine, maximum=512):
     cv, _ = dependencies()
-    model_paths(folder)
+    if engine_type is Engine:
+        model_paths(folder)
     cv.setNumThreads(1)
     local = threading.local()
 
     def process(source):
         if not hasattr(local, "engine"):
-            local.engine = Engine(folder)
-        return analyze(local.engine, source)
+            local.engine = engine_type(folder)
+        return analyze(local.engine, source, maximum)
 
     stats = {"photos": 0, "indexed": 0, "unchanged": 0, "unreadable": 0, "with_faces": 0, "faces": 0}
     seen = set()
@@ -269,11 +270,11 @@ def index(conn, root, images, folder, workers, progress=False, prune=False):
     return stats
 
 
-def reference(path, folder, output=None):
+def reference(path, folder, output=None, *, engine_type=Engine, maximum=960, allow_empty=False):
     with Image.open(path) as original:
         image = ImageOps.exif_transpose(original).convert("RGB")
-    features = Engine(folder).features(image, maximum=960)
-    if not features:
+    features = engine_type(folder).features(image, maximum=maximum)
+    if not features and not allow_empty:
         raise ValueError("No face detected. Try a clearer reference with a larger face.")
     if output:
         from .render import font

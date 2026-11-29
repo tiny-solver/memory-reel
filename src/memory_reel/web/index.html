@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1c352d">
+  <title>Memory Reel · 사진 보관함</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#library">사진 보관함으로 건너뛰기</a>
+  <aside class="sidebar" aria-label="작업 공간">
+    <a class="wordmark" href="/">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Memory<span class="reel"> Reel</span><small>사진 보관함 · 앨범 영상</small></span>
+    </a>
+    <nav class="nav" aria-label="보관함">
+      <button id="nav-demo" class="nav-button active" aria-pressed="true"><span class="nav-icon" aria-hidden="true">▧</span> 샘플 보관함</button>
+      <button id="nav-library" class="nav-button" aria-pressed="false"><span class="nav-icon" aria-hidden="true">▤</span> 내 보관함 <span class="nav-count" id="nav-count"></span></button>
+      <button id="nav-reel" class="nav-button"><span class="nav-icon" aria-hidden="true">▷</span> 앨범 초안</button>
+    </nav>
+    <div class="sidebar-sources">
+      <div class="sidebar-heading"><span>연결한 폴더</span><button type="button" class="small-add" data-connect aria-label="사진 폴더 추가">+</button></div>
+      <div id="sources" class="source-list"></div>
+      <button id="refresh" type="button" class="side-refresh" hidden>↻ 변경된 사진 확인</button>
+    </div>
+    <div class="local"><span aria-hidden="true"></span><div>이 컴퓨터에서 작업 중<small>원본 사진은 연결한 폴더에 있어요.</small></div></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="where"><span class="where-icon" aria-hidden="true">▧</span><span id="location">샘플 보관함</span></div>
+      <form id="search-form" class="search" role="search">
+        <span class="magnifier" aria-hidden="true"></span>
+        <input type="search" id="search" aria-label="사진 검색" placeholder="사진 이름이나 폴더 검색" maxlength="180">
+      </form>
+      <button class="button line top-connect" data-connect><span aria-hidden="true">+</span> 폴더 연결</button>
+    </header>
+    <main class="desk">
+      <div class="collection">
+        <section class="hero" aria-label="Memory Reel 소개">
+          <img id="hero-photo" alt="" hidden>
+          <div class="hero-content">
+            <h1>흩어진 사진을<br>한 편의 앨범으로.</h1>
+            <p>사람과 날짜로 사진을 찾고,<br>고른 순간을 촬영순으로 이어 보세요.</p>
+            <button id="show-draft" class="button primary">앨범 초안 보기 <span aria-hidden="true">↘</span></button>
+          </div>
+          <span class="hero-caption" id="hero-caption">샘플 사진</span>
+        </section>
+        <section id="library" class="library" aria-labelledby="library-title">
+          <div class="section-heading">
+            <div><h2 id="library-title">사진 보관함</h2><p id="photo-count" class="quiet" aria-live="polite">보관함을 읽는 중…</p></div>
+            <label class="sort"><span class="sr-only">사진 정렬</span><select id="sort"><option value="newest">최신 촬영순</option><option value="oldest">오래된 순</option></select></label>
+          </div>
+          <div class="filters">
+            <div class="people" id="people" aria-label="인물과 태그"></div>
+            <label class="year"><span class="sr-only">연도</span><select id="year"><option value="">모든 연도</option></select></label>
+          </div>
+          <div id="face-context" class="face-context" hidden><span id="face-label"></span><div><button class="text-button" id="run-face">후보 찾기</button><button class="text-button" id="clear-face">닫기</button></div></div>
+          <div id="photo-grid" class="photo-grid" aria-label="사진 목록"></div>
+          <button id="more" class="button line more" hidden>사진 더 보기</button>
+        </section>
+      </div>
+      <aside id="draft" class="draft" aria-labelledby="draft-heading">
+        <div class="draft-inner">
+          <div class="draft-header">
+            <div><h2 id="draft-heading" tabindex="-1">앨범 초안</h2><p id="draft-meta" class="quiet"></p></div>
+            <span class="draft-icon" aria-hidden="true">▷</span>
+          </div>
+          <div class="draft-preview" id="draft-preview">
+            <img id="poster" alt="" hidden>
+            <span id="poster-label">사진을 골라보세요</span>
+          </div>
+          <label class="field title-field">앨범 제목
+            <input type="text" maxlength="55" id="album-title" placeholder="우리의 앨범">
+          </label>
+          <div class="film-heading"><b>촬영일순</b><button id="clear-selection" class="text-button" hidden>비우기</button></div>
+          <div class="film" id="film" aria-label="선택한 사진"></div>
+          <div class="settings">
+            <label class="field">해상도<select id="resolution"><option value="960">미리보기 540p</option><option value="1920">Full HD 1080p</option><option value="3840">4K 2160p</option></select></label>
+            <label class="field">사진당 시간<select id="seconds"><option value="1.5">1.5초</option><option value="2.5" selected>2.5초</option><option value="3">3초</option><option value="4">4초</option><option value="5">5초</option><option value="8">8초</option></select></label>
+          </div>
+          <button type="button" class="text-button audio-toggle" id="audio-toggle">+ 배경음악</button>
+          <label class="field audio-field" id="audio-field" hidden>음악 파일 경로<input id="audio-path" placeholder="/경로/음악.mp3"></label>
+          <button class="button primary render" id="render" disabled><span class="play-mark" aria-hidden="true">▶</span> 앨범 영상 만들기</button>
+          <p class="draft-feedback" id="render-status" role="status"></p>
+          <div id="render-result" hidden><video id="video" controls playsinline preload="metadata" aria-label="만들어진 앨범 영상"></video><a class="button line download" id="download">MP4 내려받기</a></div>
+          <button class="text-button tag-toggle" id="tag-button" hidden>선택한 사진에 태그 붙이기</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="connection-dialog" class="dialog">
+    <form id="connection-form">
+      <div class="dialog-heading"><h2>사진 폴더 연결</h2><button type="button" class="close" data-close aria-label="닫기">×</button></div>
+      <p>Mac에 마운트한 NAS나 Google Drive 동기화 폴더의 경로를 입력하세요.</p>
+      <label class="field">폴더 경로<input id="directory" required placeholder="/Volumes/home/Photos" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="syno-cache"> Synology 썸네일을 이용해 첫 목록 만들기</label>
+      <label class="check" id="face-option" hidden><input type="checkbox" id="face-index"> <span id="face-option-label"></span></label>
+      <p id="connect-status" role="status"></p>
+      <button type="submit" class="button primary" id="connect-submit">사진 목록 만들기</button>
+    </form>
+  </dialog>
+  <dialog id="photo-dialog" class="dialog photo-dialog">
+    <div class="dialog-heading"><div><h2 id="photo-title"></h2><p class="quiet" id="photo-date"></p></div><button type="button" class="close" data-close aria-label="닫기">×</button></div>
+    <div class="lightbox"><img id="large-photo" alt=""><div id="face-boxes"></div></div>
+    <div class="photo-actions">
+      <button id="photo-pick" class="button primary">앨범에 추가</button>
+      <button id="detect" class="button line" hidden>이 사진으로 인물 검색</button>
+    </div>
+    <p id="photo-status" role="status"></p>
+  </dialog>
+  <dialog id="tag-dialog" class="dialog">
+    <form id="tag-form">
+      <div class="dialog-heading"><h2>사진 태그</h2><button type="button" class="close" data-close aria-label="닫기">×</button></div>
+      <label class="field">태그 이름<input required maxlength="40" id="new-tag" placeholder="예: 가족, 엄마, 봄 나들이"></label>
+      <p id="tag-status" role="status"></p>
+      <button type="submit" class="button primary">태그 붙이기</button>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>
