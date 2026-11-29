@@ -21,7 +21,8 @@ const picture = (url, alt = "") => {
 const count = (n) => new Intl.NumberFormat("ko-KR").format(n);
 const date = (value) => value ? value.replaceAll("-", ".") : "촬영일 미상";
 const visible = (id, show) => { $(id).hidden = !show; };
-const draftsKey = "memory-reel.studio.drafts.1";
+const demo = window.MemoryReelDemo;
+const draftsKey = demo ? "memory-reel.public-demo.drafts.1" : "memory-reel.studio.drafts.1";
 let drafts = {};
 try { drafts = JSON.parse(localStorage.getItem(draftsKey)) || {}; } catch { /* an empty draft is usable */ }
 const state = { desk: null, space: "demo", source: "", tag: "", photos: [], total: 0,
@@ -31,10 +32,11 @@ const draft = () => drafts[state.space] ??= initialDraft();
 const save = () => {
   try { localStorage.setItem(draftsKey, JSON.stringify(drafts)); } catch { /* use the active tab */ }
 };
-const thumbFor = (id) => "/api/photo/" + id;
+const thumbFor = (id) => demo ? demo.thumbnail(id) : "/api/photo/" + id;
 let toastTimer, searchTimer;
 
 async function read(path, data) {
+  if (demo) return demo.read(path, data);
   const options = data === undefined ? {} : { method: "POST", headers: {
     "Content-Type": "application/json", "X-Memory-Reel": state.desk.token,
   }, body: JSON.stringify(data) };
@@ -103,13 +105,13 @@ function changeSpace(space, source = "") {
   state.references = [];
   $("search").value = "";
   $("year").value = "";
-  $("location").textContent = source ? source.split(/[\\/]/).filter(Boolean).at(-1) : space === "demo" ? "샘플 보관함" : "내 보관함";
+  $("location").textContent = demo ? "공개 체험" : source ? source.split(/[\\/]/).filter(Boolean).at(-1) : space === "demo" ? "샘플 보관함" : "내 보관함";
   for (const id of ["demo", "library"]) {
     $("nav-" + id).classList.toggle("active", id === space);
     $("nav-" + id).setAttribute("aria-pressed", String(id === space));
   }
   $("album-title").value = draft().title;
-  $("resolution").value = draft().width;
+  $("resolution").value = demo ? "960" : draft().width;
   $("seconds").value = draft().seconds;
   $("audio-path").value = "";
   visible("audio-field", false);
@@ -348,13 +350,18 @@ async function searchFaces() {
 }
 
 function showVideo(output) {
-  if (!output || !/^\/api\/video\/[a-f0-9]{24}$/.test(output.url)) {
+  if (!output || !(demo ? output.url.startsWith("blob:") : /^\/api\/video\/[a-f0-9]{24}$/.test(output.url))) {
     visible("render-result", false);
     $("video").removeAttribute("src");
     return;
   }
   $("video").src = output.url;
-  $("download").href = output.url + "?download=1";
+  const download = $("download");
+  download.href = demo ? output.url : output.url + "?download=1";
+  if (demo) {
+    download.download = "memory-reel-demo." + output.extension;
+    download.textContent = output.extension.toUpperCase() + " 내려받기";
+  }
   $("render-status").textContent = "완성 · " + count(output.photos) + "장 · " + Math.round(output.duration) + "초";
   visible("render-result", true);
 }
@@ -363,21 +370,24 @@ async function makeVideo() {
   const current = draft();
   state.rendering = true;
   visible("render-result", false);
-  $("render-status").textContent = "선택한 원본 사진으로 영상을 만드는 중…";
+  $("render-status").textContent = demo ? "이 브라우저에서 샘플 영상을 만드는 중…" : "선택한 원본 사진으로 영상을 만드는 중…";
   renderDraft();
   try {
     const {id} = await read("/api/render", {
       ids: current.photos.map((p) => p.id),
-      settings: { title: current.title, width: Number(current.width), seconds: Number(current.seconds),
+      settings: { title: current.title, width: demo ? 960 : Number(current.width), seconds: Number(current.seconds),
         audio: $("audio-field").hidden ? "" : $("audio-path").value.trim() },
     });
     for (;;) {
       const job = await read("/api/job/" + id);
       if (job.state === "error") throw new Error(job.error);
       if (job.state === "done") {
-        current.output = { url: job.url, photos: job.photos, duration: job.duration };
-        save();
-        if (current === draft()) showVideo(current.output);
+        const output = { url: job.url, photos: job.photos, duration: job.duration, extension: job.extension };
+        if (!demo) {
+          current.output = output;
+          save();
+        }
+        if (current === draft()) showVideo(output);
         else notify("앨범 영상이 완성됐습니다.");
         break;
       }

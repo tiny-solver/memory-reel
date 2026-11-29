@@ -25,3 +25,5 @@ dist/
 *.tar.gz
 
 !src/memory_reel/web/demo/*.jpg
+
+env/*.secrets.env
