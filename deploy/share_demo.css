@@ -1,0 +1,42 @@
+.workflow-nav {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 8px 14px; margin: 15px 29px 0; padding: 8px 12px; border: 1px solid var(--rule);
+  border-radius: 8px; background: var(--white); color: var(--forest);
+}
+.workflow-nav strong { font-size: 14px; }
+.workflow-switch { display: flex; padding: 3px; gap: 4px; border: 1px solid var(--rule); border-radius: 7px; }
+.workflow-switch a { padding: 4px 11px; border-radius: 4px; font-size: 13px; font-weight: 700; text-decoration: none; }
+.workflow-switch a[aria-current="page"] { color: #fff; background: #234839; }
+.share-showcase { display: block; }
+.share-showcase .share-header, .share-showcase .workflow-nav, .share-main { max-width: 1040px; margin-inline: auto; }
+.share-showcase .share-header { padding: 20px 0 10px; display: flex; align-items: center; justify-content: space-between; }
+.share-showcase .share-header .wordmark { padding: 0; }
+.share-showcase .share-header .reel { color: #43664c; }
+.share-showcase .share-header > span { color: var(--ink); font-size: 13px; }
+.share-showcase .workflow-nav { margin: 10px auto 0; }
+.share-main { padding: 40px 0 55px; }
+.share-intro { margin-bottom: 24px; }
+.share-intro h1 { max-width: 24ch; margin: 0 0 8px; font-size: clamp(30px, 5vw, 49px); line-height: 1.14; letter-spacing: -.045em; }
+.share-intro p, .share-panel p { color: var(--ink); margin: 0; }
+.share-intro .share-label { color: #234839; font-size: 13px; font-weight: 700; margin-bottom: 7px; }
+.share-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(230px, 1fr); gap: 18px; align-items: start; }
+.share-player, .share-panel { background: var(--white); border: 1px solid var(--rule); border-radius: 9px; overflow: hidden; }
+.share-player video { width: 100%; display: block; aspect-ratio: 16/9; background: #161a16; }
+.share-player-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 15px; }
+.share-player-meta h2, .share-panel h2 { margin: 0; font-size: 17px; }
+.share-panel { padding: 16px; }
+.share-panel > p { margin: 8px 0 15px; }
+.share-field { display: grid; gap: 4px; margin: 12px 0; font-weight: 650; }
+.share-field select, .share-field input { width: 100%; min-width: 0; padding: 7px 8px; color: var(--ink); border-radius: 5px; border: 1px solid var(--rule); background: var(--white); }
+.share-link-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.share-link-result { border-top: 1px solid var(--rule); margin-top: 15px; }
+.share-link-result p { margin: 6px 0 0; }
+.share-explainer { max-width: 68ch; margin: 20px 0 0; color: var(--ink); line-height: 1.55; }
+@media (max-width: 1120px) {
+  .share-showcase .share-header, .share-showcase .workflow-nav, .share-main { margin-inline: 24px; }
+}
+@media (max-width: 680px) {
+  .workflow-nav { margin-inline: 13px; }
+  .share-layout { grid-template-columns: minmax(0, 1fr); }
+  .share-showcase .share-header, .share-showcase .workflow-nav, .share-main { margin-inline: 15px; }
+}

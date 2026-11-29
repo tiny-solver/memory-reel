@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="app-version" content="__VERSION__">
+  <title>Memory Reel · 공유하기 체험</title>
+  <meta name="description" content="Memory Reel에서 완성한 영상을 초대 링크로 공유하는 흐름을 가상 영상으로 체험해 보세요.">
+  <link rel="stylesheet" href="__STYLES__">
+  <script defer src="__SCRIPT__"></script>
+</head>
+<body class="share-showcase">
+  <header class="share-header">
+    <a class="wordmark" href="/">Memory<span class="reel"> Reel</span></a>
+    <span>공개 데모</span>
+  </header>
+  __WORKFLOW_NAV__
+  <main class="share-main" data-share-demo>
+    <div class="share-intro">
+      <p class="share-label">가상 영상으로 체험</p>
+      <h1>완성한 영상을 공유하세요</h1>
+      <p>AI와 함께 만든 MP4를 영상 보관함에 올리고, 보고 싶은 사람을 초대하는 흐름을 체험해 보세요.</p>
+    </div>
+    <div class="share-layout">
+      <section class="share-player" aria-labelledby="share-video-title">
+        <video controls playsinline preload="metadata" poster="__SAMPLE_POSTER__" src="__SAMPLE_VIDEO__"></video>
+        <div class="share-player-meta">
+          <h2 id="share-video-title">우리 가족의 사계절</h2>
+          <button type="button" class="button line" data-share-display>화면에 띄우기</button>
+        </div>
+      </section>
+      <section class="share-panel" aria-labelledby="share-example-title" data-example-editor>
+        <h2 id="share-example-title">샘플 초대 만들기</h2>
+        <p>열람 기간을 골라 이 가상 영상을 보는 예시 링크를 만들어 보세요.</p>
+        <label class="share-field">열람 기간
+          <select data-example-duration>
+            <option value="3600">1시간</option>
+            <option value="86400" selected>하루</option>
+            <option value="604800">7일</option>
+          </select>
+        </label>
+        <button class="button primary" type="button" data-example-make>샘플 초대 링크 만들기</button>
+        <div class="share-link-result" data-example-result hidden>
+          <label class="share-field">샘플 링크 <input type="text" readonly data-example-link></label>
+          <div class="share-link-actions">
+            <button class="button line" type="button" data-example-copy>링크 복사</button>
+            <a class="button line" data-example-open href="/share">받는 사람 화면 보기</a>
+          </div>
+          <p class="share-copy-status" aria-live="polite" data-copy-feedback></p>
+        </div>
+      </section>
+      <section class="share-panel share-recipient" data-example-viewer hidden>
+        <h2>샘플 초대를 받았어요</h2>
+        <p data-example-time></p>
+        <a href="/share" class="button line">다시 체험하기</a>
+      </section>
+    </div>
+    <p class="share-explainer">실제 영상은 별도 보관함에 저장합니다. 운영 보관함의 초대는 지정한 이메일로 인증하며, 받은 사람은 기기 브라우저에서 영상을 반복 재생할 수 있어요.</p>
+  </main>
+</body>
+</html>
