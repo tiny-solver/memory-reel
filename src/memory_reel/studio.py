@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import date
 from functools import lru_cache
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,10 +14,11 @@ import re
 import secrets
 import shutil
 import sqlite3
+import subprocess
 import threading
 from urllib.parse import parse_qs, urlsplit
 
-from . import catalog, people, research_faces
+from . import catalog, people, research_faces, videos
 from .render import open_photo, render
 from .web_media import send_media
 
@@ -35,6 +37,55 @@ def thumbnail(path, modified, width):
     buffer = BytesIO()
     picture.save(buffer, "JPEG", quality=87, optimize=True)
     return buffer.getvalue()
+
+
+@lru_cache(maxsize=120)
+def video_poster(path, modified):
+    cache = path.parent / "@eaDir" / path.name / "SYNOPHOTO_THUMB_M.jpg"
+    if cache.is_file() and cache.stat().st_mtime_ns >= modified:
+        return thumbnail(cache, cache.stat().st_mtime_ns, 520)
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-v", "error", "-threads", "1", "-i", str(path), "-map", "0:v:0",
+             "-frames:v", "1", "-filter_threads", "1", "-vf", "scale=520:-2",
+             "-f", "image2pipe", "-c:v", "mjpeg", "-threads", "1", "pipe:1"],
+            capture_output=True, check=True, timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise FileNotFoundError("동영상 미리보기를 읽을 수 없습니다.") from None
+    if not result.stdout:
+        raise FileNotFoundError("동영상 미리보기를 읽을 수 없습니다.")
+    return result.stdout
+
+
+def public_video(row):
+    identifier = row["id"]
+    return {"id": identifier, "kind": "video", "title": Path(row["rel"]).stem,
+            "day": row["day"], "dateSource": row["date_source"], "tags": [],
+            "thumbnail": f"/api/recording/{identifier}/poster",
+            "stream": f"/api/recording/{identifier}"}
+
+
+def timeline_people(file):
+    try:
+        entries = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(entries, list):
+        return []
+    people = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        name, birth = entry.get("name"), entry.get("birth")
+        if not isinstance(name, str) or not name.strip() or not isinstance(birth, str):
+            continue
+        try:
+            date.fromisoformat(birth + "-01-01" if re.fullmatch(r"[0-9]{4}", birth) else birth)
+        except ValueError:
+            continue
+        people.append({"name": name.strip()[:60], "birth": birth})
+    return people
 
 
 def public_photo(row, *, title=None, tags=()):
@@ -107,15 +158,21 @@ class Studio:
     def workspace(self):
         with closing(catalog.open_catalog(self.db)) as conn:
             sources = [dict(row) for row in conn.execute("""
-                SELECT source_options.root AS path, synology_cache AS cached, count(photos.id) AS count
-                FROM source_options LEFT JOIN photos USING (root) GROUP BY source_options.root ORDER BY source_options.root
+                SELECT root AS path, synology_cache AS cached,
+                    (SELECT count(*) FROM photos WHERE photos.root=source_options.root) +
+                    (SELECT count(*) FROM videos WHERE videos.root=source_options.root) AS count
+                FROM source_options ORDER BY root
             """)]
             tags = [row[0] for row in conn.execute("SELECT DISTINCT name FROM tags ORDER BY name LIMIT 80")]
-            years = [row[0] for row in conn.execute("SELECT DISTINCT substr(day,1,4) AS year FROM photos ORDER BY year DESC")]
+            years = [row[0] for row in conn.execute("""
+                SELECT DISTINCT substr(day,1,4) AS year FROM photos
+                UNION SELECT DISTINCT substr(day,1,4) FROM videos ORDER BY year DESC
+            """)]
         return {"token": self.token, "sources": sources, "tags": tags, "years": years,
                 "demoTags": ["가족", "소율", "엄마", "아빠"],
                 "demoYears": sorted({x["day"][:4] for x in self.demo.values()}, reverse=True),
                 "demoCount": len(self.demo), "faceSearch": self.can_search_faces(),
+                "timelinePeople": timeline_people(self.db.parent / "timeline-people.json"),
                 "faceEngine": ("SCRFD + ArcFace · 연구용" if self.research else "YuNet + SFace") if self.face_models_ready() else ""}
 
     def photos(self, query):
@@ -134,12 +191,22 @@ class Studio:
             return {"total": len(rows), "items": [
                 public_photo(r, title=r["title"], tags=r["tags"]) for r in rows[offset:offset + PAGE_SIZE]
             ]}
+        kind = get("media", "photo")
+        if kind not in {"all", "photo", "video"}:
+            raise ValueError("자료 종류를 다시 선택해 주세요.")
+        columns = "id,root,rel,label,day,date_source"
+        selections = []
+        if kind != "video":
+            selections.append(f"SELECT {columns}, 'photo' AS kind FROM photos")
+        if kind != "photo":
+            selections.append(f"SELECT {columns}, 'video' AS kind FROM videos")
+        media = " UNION ALL ".join(selections)
         clauses, params = [], []
         if year:
             clauses.append("day BETWEEN ? AND ?")
             params.extend((year + "-01-01", year + "-12-31"))
         if tag:
-            clauses.append("EXISTS (SELECT 1 FROM tags WHERE photo_id=photos.id AND name=?)")
+            clauses.append("EXISTS (SELECT 1 FROM tags WHERE photo_id=media.id AND name=? AND media.kind='photo')")
             params.append(catalog.normalize(tag))
         if source:
             clauses.append("root=?")
@@ -149,13 +216,16 @@ class Studio:
             params.append(text)
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
         with closing(catalog.open_catalog(self.db)) as conn:
-            total = conn.execute(f"SELECT count(*) FROM photos{where}", params).fetchone()[0]
+            total = conn.execute(f"SELECT count(*) FROM ({media}) AS media{where}", params).fetchone()[0]
             rows = conn.execute(
-                f"SELECT id,rel,day,date_source FROM photos{where} ORDER BY day {order},id {order} LIMIT ? OFFSET ?",
+                f"SELECT id,rel,day,date_source,kind FROM ({media}) AS media{where} ORDER BY day {order},id {order} LIMIT ? OFFSET ?",
                 (*params, PAGE_SIZE, offset),
             ).fetchall()
-            badges = get_tags(conn, [row["id"] for row in rows])
-        return {"total": total, "items": [public_photo(r, tags=badges.get(r["id"], ())) for r in rows]}
+            badges = get_tags(conn, [row["id"] for row in rows if row["kind"] == "photo"])
+        return {"total": total, "items": [
+            public_video(row) if row["kind"] == "video" else public_photo(row, tags=badges.get(row["id"], ()))
+            for row in rows
+        ]}
 
     def photo(self, identifier):
         if not PHOTO_ID.fullmatch(identifier):
@@ -167,6 +237,15 @@ class Studio:
         if row is None:
             raise FileNotFoundError("목록에서 이 사진을 찾을 수 없습니다.")
         return row
+
+    def recording(self, identifier):
+        if not PHOTO_ID.fullmatch(identifier):
+            raise ValueError("동영상 번호가 올바르지 않습니다.")
+        with closing(catalog.open_catalog(self.db)) as conn:
+            row = conn.execute("SELECT root,rel FROM videos WHERE id=?", (identifier,)).fetchone()
+        if row is None:
+            raise FileNotFoundError("목록에서 이 동영상을 찾을 수 없습니다.")
+        return original(row)
 
     def scan(self, data):
         paths = data.get("paths")
@@ -183,8 +262,12 @@ class Studio:
                     if use_cache is None:
                         setting = conn.execute("SELECT synology_cache FROM source_options WHERE root=?", (str(root),)).fetchone()
                         use_cache = bool(setting and setting[0])
-                    results.append(catalog.index(conn, root, min(6, os.cpu_count() or 2),
-                                                 ignore=self.db.parent / "drive-cache", use_cache=bool(use_cache)))
+                    ignore = self.db.parent / "drive-cache"
+                    result = catalog.index(conn, root, min(6, os.cpu_count() or 2), ignore=ignore,
+                                           use_cache=bool(use_cache))
+                    if data.get("videos"):
+                        result["videos"] = videos.index(conn, root, 4, ignore=ignore)
+                    results.append(result)
             face_error = None
             if data.get("faces"):
                 try:
@@ -408,6 +491,15 @@ class Handler(BaseHTTPRequestHandler):
                 image = original(studio.photo(path.rsplit("/", 1)[-1]))
                 width = 1200 if query.get("full") == ["1"] else 520
                 self.send_data(thumbnail(image, image.stat().st_mtime_ns, width), "image/jpeg")
+            elif link := re.fullmatch(r"/api/recording/([a-f0-9]{20})(/poster)?", path):
+                video = studio.recording(link[1])
+                if link[2]:
+                    self.send_data(video_poster(video, video.stat().st_mtime_ns), "image/jpeg")
+                else:
+                    content_type = videos.TYPES.get(video.suffix.lower())
+                    if content_type is None:
+                        raise FileNotFoundError("지원하는 동영상 파일을 찾을 수 없습니다.")
+                    send_media(self, video, content_type)
             elif path.startswith("/api/faces/"):
                 self.send_json(studio.faces(path.rsplit("/", 1)[-1]))
             elif path.startswith("/api/job/"):
