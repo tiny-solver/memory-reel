@@ -159,6 +159,7 @@ def parser():
     frame.add_argument("--port", type=int, default=8770)
     frame.add_argument("--photo-seconds", type=positive, default=6)
     frame.add_argument("--music", type=Path, help="Optional MP3 or M4A to play during photos.")
+    frame.add_argument("--notes", type=Path, help="Optional SQLite path for scene notes.")
 
     demo = commands.add_parser("demo", help="Generate original sample pictures and run the complete workflow.")
     demo.add_argument("folder", type=Path)
@@ -389,7 +390,7 @@ def main(argv=None):
         if args.command == "frame":
             from .frame import serve as serve_frame
 
-            serve_frame(args.folder, args.listen, args.port, args.photo_seconds, args.music)
+            serve_frame(args.folder, args.listen, args.port, args.photo_seconds, args.music, args.notes)
             return 0
         if args.command == "studio":
             from .studio import serve

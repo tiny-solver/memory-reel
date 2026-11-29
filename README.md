@@ -160,4 +160,6 @@ Replace the example address with your computer's Wi-Fi address. Open the pairing
 
 Add `--music /path/to/background.m4a` (or an MP3) and tap **소리와 함께 액자 시작** (Start with sound). The music loops across photos. The frame switches to the video's own audio during videos and resumes the photo music where it left off. This switches playback at viewing time and keeps the files as they are. If a browser asks for another gesture after a source change, tap **재생하기** (Play).
 
+The top bar shows when the current photo or video will end and pauses with playback. Tap the picture to show the controls, then choose **기록 남기기** (Leave a note). Add a place, a story, or both. Notes are stored on the computer running the frame and shown on that scene. Use `--notes /path/to/scene-notes.sqlite3` for a specific notes database. Only paired devices can read or edit the records.
+
 Only media directly inside the selected folder is served, in filename order. The frame uses a pairing code over local HTTP. Keep the link within your trusted Wi-Fi and stop the command to close the frame. Restart the command to load changes to the folder or replace its pairing link.

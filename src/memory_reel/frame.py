@@ -9,10 +9,12 @@ import json
 from pathlib import Path
 import re
 import secrets
+import sqlite3
 from urllib.parse import urlsplit
 
 from .catalog import EXTENSIONS
 from .render import open_photo
+from .frame_notes import SceneNotes, default_path, scene_key
 from .web_media import send_media
 
 WEB = Path(__file__).with_name("web")
@@ -39,9 +41,11 @@ def media_paths(folder):
 
 
 class FrameServer(ThreadingHTTPServer):
-    def __init__(self, host, port, playlist, seconds, music=None):
+    def __init__(self, host, port, playlist, seconds, music=None, notes=None):
         self.music = music
         self.playlist = tuple(playlist)
+        self.notes = notes
+        self.scene_keys = tuple(map(scene_key, self.playlist)) if notes else ()
         self.seconds = seconds
         self.code = secrets.token_urlsafe(18)
         self.session = secrets.token_urlsafe(32)
@@ -78,8 +82,15 @@ class FrameHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed_host() or self.headers.get("Origin") != self.server.origin:
             return self.reply(HTTPStatus.FORBIDDEN)
-        if self.path != "/pair":
-            return self.reply(HTTPStatus.NOT_FOUND)
+        if self.path == "/pair":
+            return self.pair()
+        if match := re.fullmatch(r"/notes/(\d{1,12})", self.path):
+            if not self.authorized():
+                return self.reply(HTTPStatus.UNAUTHORIZED)
+            return self.save_note(int(match[1]))
+        return self.reply(HTTPStatus.NOT_FOUND)
+
+    def pair(self):
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 1 <= length <= 256:
@@ -90,6 +101,25 @@ class FrameHandler(BaseHTTPRequestHandler):
         if not secrets.compare_digest(code, self.server.code.encode()):
             return self.reply(HTTPStatus.UNAUTHORIZED)
         return self.reply(HTTPStatus.NO_CONTENT, cookie=self.server.session)
+
+    def reply_json(self, status, data):
+        return self.reply(status, json.dumps(data).encode(), "application/json")
+
+    def save_note(self, index):
+        try:
+            key = self.server.scene_keys[index]
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 1 <= length <= 16_384:
+                return self.reply(HTTPStatus.BAD_REQUEST)
+            proposed = json.loads(self.rfile.read(length))
+            saved, note = self.server.notes.save(key, proposed)
+        except IndexError:
+            return self.reply(HTTPStatus.NOT_FOUND)
+        except ValueError:
+            return self.reply(HTTPStatus.BAD_REQUEST)
+        except sqlite3.Error:
+            return self.reply(HTTPStatus.SERVICE_UNAVAILABLE)
+        return self.reply_json(HTTPStatus.OK if saved else HTTPStatus.CONFLICT, note)
 
     def do_HEAD(self):
         self.do_GET()
@@ -111,7 +141,13 @@ class FrameHandler(BaseHTTPRequestHandler):
                     playlist = {"seconds": self.server.seconds, "items": items}
                     if self.server.music:
                         playlist["music"] = "/music"
-                    return self.reply(HTTPStatus.OK, json.dumps(playlist).encode(), "application/json")
+                    if self.server.notes:
+                        playlist["notes"] = True
+                        notes = self.server.notes.all()
+                        for item, key in zip(items, self.server.scene_keys):
+                            if note := notes.get(key):
+                                item["note"] = note
+                    return self.reply_json(HTTPStatus.OK, playlist)
                 if route == "/music":
                     if not self.server.music:
                         return self.reply(HTTPStatus.NOT_FOUND)
@@ -124,6 +160,8 @@ class FrameHandler(BaseHTTPRequestHandler):
             return self.reply(HTTPStatus.NOT_FOUND)
         except (OSError, ValueError):
             return self.reply(HTTPStatus.UNPROCESSABLE_ENTITY)
+        except sqlite3.Error:
+            return self.reply(HTTPStatus.SERVICE_UNAVAILABLE)
 
     def media(self, index):
         path = self.server.playlist[index]
@@ -141,7 +179,7 @@ class FrameHandler(BaseHTTPRequestHandler):
         return send_media(self, path, content_type, head=self.command == "HEAD")
 
 
-def serve(folder, host, port, seconds, music=None):
+def serve(folder, host, port, seconds, music=None, notes=None):
     address = ip_address(host)
     if address.version != 4 or not (address.is_loopback or any(address in net for net in PRIVATE_NETWORKS)):
         raise ValueError("Use the private Wi-Fi IPv4 address of your computer, or 127.0.0.1.")
@@ -151,7 +189,9 @@ def serve(folder, host, port, seconds, music=None):
         music = music.expanduser().resolve(strict=True)
         if not music.is_file() or music.suffix.lower() not in MUSIC:
             raise ValueError("Choose an MP3 or M4A file for the background music.")
-    with FrameServer(host, port, media_paths(folder), seconds, music) as server:
+    playlist = media_paths(folder)
+    store = SceneNotes(notes or default_path(folder))
+    with FrameServer(host, port, playlist, seconds, music, store) as server:
         link = f"{server.origin}/#{server.code}"
         print(f"Memory Reel Frame · {link}", flush=True)
         try:

@@ -23,3 +23,28 @@ button:focus-visible, input:focus-visible { outline: 2px solid #dfe99e; outline-
 .status { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; width: fit-content; max-width: calc(100% - 20px); margin: 0 auto; padding: .55em .8em; background: #19221bed; border-radius: 8px; }
 
 .status button { margin-left: 5px; }
+
+#scene-progress { position: absolute; z-index: 1; top: env(safe-area-inset-top, 0px); left: 0; width: 100%; height: 3px; border: 0; appearance: none; background: #f5f5ee26; color: #ffe398; }
+#scene-progress::-webkit-progress-bar { background: #f5f5ee26; }
+#scene-progress::-webkit-progress-value { background: #ffe398; }
+#scene-progress::-moz-progress-bar { background: #ffe398; }
+#picture img.arriving { animation: show-photo 240ms ease-out both; }
+@keyframes show-photo { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #picture img.arriving { animation: none; } }
+.scene-caption { position: absolute; bottom: max(74px, calc(env(safe-area-inset-bottom) + 72px)); left: max(16px, env(safe-area-inset-left)); max-width: min(30rem, calc(100% - 32px)); padding: .68rem .9rem; border-left: 3px solid #ffe398; border-radius: 3px 7px 7px 3px; background: #141915ed; line-height: 1.45; pointer-events: none; overflow-wrap: anywhere; }
+.scene-caption strong { display: block; color: #ffe398; }
+.scene-caption p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; margin: 0; overflow: hidden; white-space: pre-line; }
+.scene-caption strong:not([hidden]) + p { margin-top: .2em; }
+#note-dialog { box-sizing: border-box; width: min(28rem, calc(100vw - 2rem)); max-height: calc(100% - 2rem); overflow: auto; margin: auto; padding: 1.45rem; border: 1px solid #cdae65; border-radius: 2px 3px 13px 3px; background: #fff2b3; color: #352a16; box-shadow: 0 12px 28px #0507056b; }
+#note-dialog::backdrop { background: radial-gradient(circle at 1px 1px, #fff1b12c 1px, transparent 1px) 0 0 / 13px 13px, #121812a8; }
+#note-dialog h2 { font-size: 1.45rem; margin: 0 0 .8rem; }
+#note-dialog label { display: block; font-weight: 700; margin: .6rem 0 .2rem; }
+#note-dialog input, #note-dialog textarea { display: block; width: 100%; border: 1px solid #9b7e43; border-radius: .35rem; background: #fff9d7; color: #352a16; font: inherit; padding: .55rem; }
+#note-dialog textarea { resize: vertical; min-height: 5em; }
+#note-dialog :focus-visible { outline-color: #73501e; }
+.note-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .55rem; }
+#note-cancel { border-color: #9b7e43; background: transparent; color: #352a16; }
+#note-save { background: #523915; color: #fff9db; }
+#note-status:empty { display: none; }
+#note-status { margin: .6rem 0; font-size: .92rem; }
+#note-status:empty + .note-actions { margin-top: 1rem; }
