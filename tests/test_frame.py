@@ -1,0 +1,60 @@
+import json
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+from threading import Thread
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from memory_reel.frame import FrameServer, WEB, media_paths
+
+
+class FrameTest(unittest.TestCase):
+    def test_frame_only_serves_selected_media_after_pairing(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copyfile(WEB / "demo" / "08.jpg", root / "01.jpg")
+            shutil.copyfile(WEB / "demo" / "sample.mp4", root / "02.mp4")
+            (root / "03.jpg").symlink_to(WEB / "demo" / "06.jpg")
+            playlist = media_paths(root)
+            self.assertEqual([item.name for item in playlist], ["01.jpg", "02.mp4"])
+            with FrameServer("127.0.0.1", 0, playlist, 5) as server:
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                self.addCleanup(thread.join)
+                try:
+                    self.check_http(server)
+                finally:
+                    server.shutdown()
+
+    def check_http(self, server):
+        def request(path, data=None, headers=None):
+            return urlopen(Request(server.origin + path, data=data, headers=headers or {}), timeout=3)
+
+        def assert_error(status, path, data=None, headers=None):
+            with self.assertRaises(HTTPError) as raised:
+                request(path, data, headers)
+            with raised.exception as response:
+                self.assertEqual(response.code, status)
+
+        for path in ("/playlist", "/media/0"):
+            assert_error(401, path)
+        assert_error(403, "/pair", server.code.encode(), {"Origin": "http://example.invalid"})
+        assert_error(401, "/pair", b"wrong-code", {"Origin": server.origin})
+        with request("/pair", server.code.encode(), {"Origin": server.origin}) as response:
+            self.assertEqual(response.status, 204)
+            cookie = response.headers["Set-Cookie"].split(";", 1)[0]
+        with request("/playlist", headers={"Cookie": cookie}) as response:
+            self.assertEqual(json.load(response), {"seconds": 5, "items": [
+                {"video": False, "url": "/media/0"}, {"video": True, "url": "/media/1"},
+            ]})
+        with request("/media/0", headers={"Cookie": cookie}) as response:
+            self.assertEqual(response.headers["Content-Type"], "image/jpeg")
+            self.assertEqual(response.read(2), b"\xff\xd8")
+        with request("/media/1", headers={"Cookie": cookie, "Range": "bytes=0-1"}) as response:
+            self.assertEqual(response.status, 206)
+            self.assertEqual(response.headers["Content-Type"], "video/mp4")
+            self.assertTrue(response.headers["Content-Range"].startswith("bytes 0-1/"))
+            self.assertEqual(len(response.read()), 2)
+        assert_error(404, "/media/2", headers={"Cookie": cookie})

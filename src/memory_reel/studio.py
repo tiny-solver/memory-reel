@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import catalog, people, research_faces
 from .render import open_photo, render
+from .web_media import send_media
 
 WEB = Path(__file__).with_name("web")
 PAGE_SIZE = 24
@@ -426,41 +427,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": str(error)}, HTTPStatus.BAD_REQUEST)
 
     def send_video(self, path, download):
-        size = path.stat().st_size
-        start, end = 0, size - 1
-        request = self.headers.get("Range")
-        status = HTTPStatus.OK
-        if request:
-            match = re.fullmatch(r"bytes=(\d*)-(\d*)", request)
-            if not match or not any(match.groups()):
-                self.send_error(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
-                return
-            first, last = match.groups()
-            if first:
-                start = int(first)
-                end = min(end, int(last)) if last else end
-            else:
-                start = max(0, size - int(last))
-            if start > end:
-                self.send_error(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
-                return
-            status = HTTPStatus.PARTIAL_CONTENT
-        self.send_response(status)
-        self.send_header("Content-Type", "video/mp4")
-        self.send_header("Content-Length", str(end - start + 1))
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Cache-Control", "no-store")
-        if status == HTTPStatus.PARTIAL_CONTENT:
-            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        if download:
-            self.send_header("Content-Disposition", 'attachment; filename="memory-reel.mp4"')
-        self.end_headers()
-        with path.open("rb") as stream:
-            stream.seek(start)
-            remaining = end - start + 1
-            while remaining and (chunk := stream.read(min(128 * 1024, remaining))):
-                self.wfile.write(chunk)
-                remaining -= len(chunk)
+        send_media(self, path, "video/mp4", download="memory-reel.mp4" if download else None)
 
 
 def serve(db, port, people_db, models, research_models):

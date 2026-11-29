@@ -153,6 +153,12 @@ def parser():
     studio.add_argument("--research-models", type=Path,
                         help="Existing buffalo_l weights directory, for non-commercial research.")
 
+    frame = commands.add_parser("frame", help="Play a folder of photos and videos on the same Wi-Fi.")
+    frame.add_argument("--folder", type=Path, help="Only serve media directly inside this folder. Defaults to sample media.")
+    frame.add_argument("--listen", default="127.0.0.1", help="Private Wi-Fi IPv4 address, or loopback by default.")
+    frame.add_argument("--port", type=int, default=8770)
+    frame.add_argument("--photo-seconds", type=positive, default=6)
+
     demo = commands.add_parser("demo", help="Generate original sample pictures and run the complete workflow.")
     demo.add_argument("folder", type=Path)
     return root
@@ -379,6 +385,11 @@ def run(args):
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
+        if args.command == "frame":
+            from .frame import serve as serve_frame
+
+            serve_frame(args.folder, args.listen, args.port, args.photo_seconds)
+            return 0
         if args.command == "studio":
             from .studio import serve
 
