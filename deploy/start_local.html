@@ -1,0 +1,30 @@
+<section id="on-your-computer" class="start-local" aria-labelledby="start-title">
+  <div class="start-overview">
+    <h2 id="start-title">내 컴퓨터에서 가족 앨범 만들기</h2>
+    <p>이 쇼케이스는 가상 사진으로 체험할 수 있어요. 내 사진은 집 컴퓨터에서 Memory Reel과 로컬 폴더에 접근할 수 있는 AI 에이전트로 정리하세요.</p>
+    <p>사진 폴더를 한 번 인덱싱하면 다음번엔 추가되거나 바뀐 사진만 읽어요. 예를 들어 “딸이 커가는 사진을 해마다 골라줘” 또는 “이번 겨울 여행 사진을 모아서 영상으로 만들어줘”라고 말할 수 있어요.</p>
+    <div class="start-links">
+      <a class="button line" href="https://github.com/tiny-solver/memory-reel">GitHub에서 받기</a>
+      <a href="https://github.com/tiny-solver/memory-reel/blob/main/AGENTS.md">AI 작업 절차</a>
+    </div>
+  </div>
+  <div class="start-prompt">
+    <label for="local-agent-prompt">AI에게 붙여 넣기</label>
+    <textarea id="local-agent-prompt" rows="8" readonly>내 컴퓨터에서 https://github.com/tiny-solver/memory-reel 의 README와 AGENTS.md를 읽고 Memory Reel을 설치해줘. 사진이 있는 폴더는 나에게 먼저 물어봐. 로컬 폴더, 마운트된 NAS나 동기화된 Drive만 읽고 사진과 인덱스는 내 컴퓨터에 두어줘. 기존 인덱스가 있으면 변경분만 반영해줘.
+
+이번 앨범은 “이번 겨울 여행 사진”으로 만들고 싶어. 필요한 날짜나 인물은 물어봐. 후보를 날짜순으로 먼저 보여주고 내가 고른 사진으로만 MP4를 만들어 로컬 다운로드 경로를 줘. “우리 가족”, “딸”, “친구네 가족”처럼 다시 찾을 그룹은 내가 확인한 뒤 저장해줘.
+
+공유를 요청하면 README의 비공개 공유 절차에 따라 완성 영상만 암호화해줘. 업로드하거나 메일을 보내기 전에 파일, 받을 사람, 만료일을 나와 확인해줘.</textarea>
+    <button type="button" class="button primary" id="copy-agent-prompt">프롬프트 복사</button>
+    <p id="copy-agent-status" role="status"></p>
+  </div>
+  <div class="start-sharing">
+    <h3>완성한 영상만 비공개로 공유하기</h3>
+    <p>MP4에 암호를 걸고, 받을 사람만 열 수 있는 다운로드 링크를 보내세요. Resend를 쓰면 무료 한도 안에서 초대 메일을 보낼 수 있어요.</p>
+    <a href="https://github.com/tiny-solver/memory-reel#share-a-finished-reel-privately">암호화 · 다운로드 링크 · Resend 설정법</a>
+  </div>
+  <div class="start-source">
+    <h3>소스를 공개한 이유</h3>
+    <p>가족마다 사진이 흩어진 곳과 찾는 방식이 다릅니다. 인물 모델이나 사진 고르는 기준을 각자 바꿀 수 있게 소스를 공개했어요. 지금은 사진을 인덱싱해 MP4를 만들고, 원본 동영상 검색과 휴대폰 워크플로는 확장할 수 있는 부분입니다.</p>
+  </div>
+</section>

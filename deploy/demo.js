@@ -1,4 +1,18 @@
 (() => {
+  const prompt = document.getElementById("local-agent-prompt");
+  const copy = document.getElementById("copy-agent-prompt");
+  const status = document.getElementById("copy-agent-status");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(prompt.value);
+      status.textContent = "복사했어요. 내 컴퓨터의 AI 에이전트에 붙여 넣으세요.";
+    } catch {
+      prompt.focus();
+      prompt.select();
+      status.textContent = "선택한 글을 복사해 붙여 넣으세요.";
+    }
+  });
+
   const ready = fetch("./__DEMO_MANIFEST__").then((res) => {
     if (!res.ok) throw new Error("샘플 사진 목록을 읽지 못했습니다.");
     return res.json();
