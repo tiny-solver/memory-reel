@@ -10,8 +10,10 @@
   font-size: 11px;
 }
 .demo-sidebar-label { color: #bbc7ad; white-space: nowrap; }
-.demo-sidebar-links { display: flex; align-items: center; gap: 8px; font-weight: 650; }
-.demo-sidebar-links a { padding-block: 7px; text-underline-offset: .2em; white-space: nowrap; }
+.demo-sidebar-links { display: flex; align-items: center; gap: 2px; }
+.demo-sidebar-links a { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; }
+.demo-sidebar-links a:hover { background: #2c493d; }
+.demo-sidebar-links img { object-fit: contain; }
 .workflow-switch { display: flex; padding: 3px; gap: 4px; border: 1px solid var(--rule); border-radius: 7px; }
 .workflow-switch a { padding: 4px 11px; border-radius: 4px; font-size: 13px; font-weight: 700; text-decoration: none; }
 .workflow-switch a[aria-current="page"] { color: #fff; background: #234839; }
@@ -39,6 +41,7 @@
 .share-explainer { max-width: 68ch; margin: 20px 0 0; color: var(--ink); line-height: 1.55; }
 @media (max-width: 760px) {
   .demo-sidebar-footer { margin-top: 0; padding-top: 3px; justify-content: flex-start; gap: 2px 12px; }
+  .demo-sidebar-links a { width: 40px; height: 40px; }
   .share-workspace { padding-inline: 15px; }
 }
 @media (max-width: 680px) {

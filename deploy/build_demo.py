@@ -22,14 +22,17 @@ def workflow_nav(active):
     )
 
 
-SIDEBAR_FOOTER = (
-    '<div class="demo-sidebar-footer">'
-    '<span class="demo-sidebar-label">공개 데모</span>'
-    '<nav class="demo-sidebar-links" aria-label="프로젝트 링크">'
-    '<a href="https://github.com/tiny-solver/memory-reel" aria-label="GitHub 오픈소스">GitHub</a>'
-    '<a href="https://tinysolver.me/">타이니솔버</a>'
-    '</nav></div>'
-)
+def sidebar_footer(github_icon, tinysolver_icon):
+    return (
+        '<div class="demo-sidebar-footer">'
+        '<span class="demo-sidebar-label">공개 데모</span>'
+        '<nav class="demo-sidebar-links" aria-label="프로젝트 링크">'
+        '<a href="https://github.com/tiny-solver/memory-reel" aria-label="GitHub 오픈소스" title="GitHub 오픈소스">'
+        f'<img src="/{github_icon}" alt="" width="22" height="22"></a>'
+        '<a href="https://tinysolver.me/" aria-label="타이니솔버" title="타이니솔버">'
+        f'<img src="/{tinysolver_icon}" alt="" width="22" height="22"></a>'
+        '</nav></div>'
+    )
 
 
 def build(output, version, stage):
@@ -57,6 +60,10 @@ def build(output, version, stage):
     recorder = asset("demo.js", recorder.replace("__DEMO_MANIFEST__", manifest).encode())
     app = asset("app.js", (WEB / "app.js").read_bytes())
     share_js = asset("share-demo.js", (ROOT / "deploy" / "share_demo.js").read_bytes())
+    # Site icons from github.githubassets.com/favicons and tinysolver.me/assets/brand.
+    github_icon = asset("github.png", (ROOT / "deploy" / "github.png").read_bytes())
+    tinysolver_icon = asset("tinysolver.png", (ROOT / "deploy" / "tinysolver.png").read_bytes())
+    footer = sidebar_footer(github_icon, tinysolver_icon)
 
     version = escape(version, quote=True)
     shown_version = version if stage == "prod" else f"{version} · {stage}"
@@ -83,7 +90,7 @@ def build(output, version, stage):
                         '<a class="button line release" href="/notices">새 소식</a>')
     footer_start = html.index('    <div class="local">')
     footer_end = html.index('  </aside>', footer_start)
-    html = html[:footer_start] + f'    {SIDEBAR_FOOTER}\n' + html[footer_end:]
+    html = html[:footer_start] + f'    {footer}\n' + html[footer_end:]
     html = html.replace('사람과 날짜로 사진을 찾고,<br>고른 순간을 촬영순으로 이어 보세요.',
                         '내 AI 에이전트에게 맡기면 내 컴퓨터의 사진을 이렇게 정리하고<br>'
                         '앨범 영상으로 만들 수 있어요. 완성한 영상의 공유도 샘플로 체험할 수 있어요.')
@@ -131,7 +138,7 @@ def build(output, version, stage):
     share = (ROOT / "deploy" / "share_demo.html").read_text(encoding="utf-8")
     for token, content in {
         "__WORKFLOW_NAV__": workflow_nav("share"),
-        "__SIDEBAR_FOOTER__": SIDEBAR_FOOTER,
+        "__SIDEBAR_FOOTER__": footer,
         "__SAMPLE_VIDEO__": "/" + sample_video,
         "__SAMPLE_POSTER__": "/" + photos[0]["file"],
         "__STYLES__": "/" + styles,
