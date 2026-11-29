@@ -91,6 +91,17 @@ Give your agent a folder and a goal, for example:
 
 See [agent instructions](AGENTS.md) for the commands, review step, and how to work with local photo data.
 
+The [showcase](https://memory-reel.tinysolver.me/#on-your-computer) has a ready-to-copy prompt. Use an agent that can run commands on your computer and access the folders you select. Ask it to keep the same local catalog so future scans can pick up changes. Name reviewed groups such as “our family” or “friends' family” and reuse them in later albums. The current index scans photos and the renderer produces MP4. Video-file indexing and phone workflows are areas for contributors to extend.
+
+## Share a finished reel privately
+
+Share the finished MP4 after review. Keep the photo library and indexes on your own computer.
+
+1. For a password-encrypted download, install [age](https://github.com/FiloSottile/age) on your computer. Run `age --passphrase --output album.mp4.age album.mp4`. Set the passphrase in the terminal and send it by a separate channel. The recipient can run `age --decrypt --output album.mp4 album.mp4.age`.
+2. Upload `album.mp4.age` to a file-sharing service you control. Restrict the link to the intended recipients and set an expiration if the service supports it. Test the link with the intended permissions before sending it.
+3. Send only the download link and decryption instructions. For automated email, verify a sender domain, create a sending-only key and set it on the computer running the sender. Check the message and recipient before sending. [Resend email setup](https://resend.com/docs/send-with-nodejs) · [Resend free limits](https://resend.com/pricing)
+
+
 ## Under the hood
 
 | Piece | Technology and behavior |

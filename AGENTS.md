@@ -7,4 +7,6 @@
 5. Generate a contact sheet before the final render. Use the user's description and selected IDs to choose the pictured people and remove unrelated or repeated shots. If the group is ambiguous, ask about a specific photo or date. Use `tag NAME ID …` for a group the user has confirmed so that it can be recalled with `sample --tag NAME` later.
 6. Create the final plan from confirmed IDs in viewing order. Run `render` to make the MP4 and play or decode the result. Return local file links. Share a photo, sheet, or video externally only when the user asks to share that specific material.
 
+7. If the person asks to share, follow [the private sharing guide](README.md#share-a-finished-reel-privately). Check which finished file to share, who can open the link, and when it should expire. Let the person enter the encryption passphrase and sending key through secure inputs. Confirm the recipient and message before upload or email.
+
 The CLI emits JSON for successful commands. `id` is stable for a file at the same path. `path` is a local absolute path. `date_source` records the date evidence, such as EXIF, Synology metadata, or the file path. Use the manifest as working data and keep it local.

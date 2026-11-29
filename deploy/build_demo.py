@@ -60,10 +60,14 @@ def build(output, version, stage):
     html = html.replace('사람과 날짜로 사진을 찾고,<br>고른 순간을 촬영순으로 이어 보세요.',
                         '샘플 사진을 연도와 태그로 찾고,<br>고른 순간으로 앨범 영상을 만들어 보세요.')
     html = html.replace('<option value="1920">Full HD 1080p</option><option value="3840">4K 2160p</option>', "")
+    start_local = (ROOT / "deploy" / "start_local.html").read_text(encoding="utf-8")
+    html = html.replace('          </div>\n          <span class="hero-caption"',
+                        '            <a class="hero-start" href="#on-your-computer">AI로 내 사진 정리하기 <span aria-hidden="true">↘</span></a>\n'
+                        '          </div>\n          <span class="hero-caption"')
     html = html.replace('</aside>\n    </main>',
                         '</aside>\n    </main>\n'
+                        f'{start_local}'
                         '    <footer class="public-footer">\n'
-                        '      <div><b>내 사진으로 만들기</b><p>NAS·Drive 폴더 연결과 인물 검색은 컴퓨터에서 실행하는 Memory Reel에서 사용하세요.</p></div>\n'
                         '      <div class="public-links">\n'
                         '        <a href="https://tinysolver.me/">만든 곳 · 타이니솔버</a>\n'
                         '        <a class="button line" href="https://github.com/tiny-solver/memory-reel#local-studio">설치와 사용법</a>\n'
@@ -75,7 +79,17 @@ def build(output, version, stage):
 .public-demo #audio-toggle, .public-demo #audio-field { display: none !important; }
 .public-demo .nav { grid-template-columns: 1fr; }
 .public-demo .public-footer { border-top: 1px solid var(--rule); display: flex; gap: 16px; justify-content: space-between; margin: 0 29px; padding: 19px 0 24px; }
-.public-footer p { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.hero-start { display: inline-block; color: var(--white); margin-top: 13px; font-size: 13px; font-weight: 700; text-underline-offset: .25em; }
+.start-local { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; margin: 20px 29px; padding: 24px; border: 1px solid var(--rule); border-radius: 12px; background: var(--white); }
+.start-local h2, .start-local h3 { margin: 0 0 10px; }
+.start-local h2 { font-size: 23px; }
+.start-local h3, .start-prompt label { font-size: 16px; font-weight: 750; }
+.start-local p { margin: 0 0 12px; color: var(--ink); line-height: 1.55; }
+.start-links { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.start-prompt { min-width: 0; }
+.start-prompt textarea { width: 100%; min-height: 136px; margin: 8px 0; resize: vertical; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 7px; padding: 10px; font: inherit; font-size: 13px; line-height: 1.4; }
+.start-prompt #copy-agent-status { display: inline; margin-left: 6px; font-size: 13px; }
+.start-sharing, .start-source { border-top: 1px solid var(--rule); padding-top: 15px; }
 .public-links { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 11px; }
 .release { flex: 0 0 auto; }
 .notice-page { max-width: 650px; padding: 28px 19px; margin: auto; line-height: 1.6; }
@@ -83,6 +97,7 @@ def build(output, version, stage):
 @media (max-width: 760px) {
   .public-demo .nav { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .public-demo .public-footer { margin: 0 13px; flex-direction: column; }
+  .start-local { grid-template-columns: 1fr; margin: 18px 13px; padding: 17px; }
 }
 """
     styles = asset("style.css", css.encode())
