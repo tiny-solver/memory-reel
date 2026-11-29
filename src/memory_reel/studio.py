@@ -58,10 +58,10 @@ def video_poster(path, modified):
     return result.stdout
 
 
-def public_video(row):
+def public_video(row, *, tags=()):
     identifier = row["id"]
     return {"id": identifier, "kind": "video", "title": Path(row["rel"]).stem,
-            "day": row["day"], "dateSource": row["date_source"], "tags": [],
+            "day": row["day"], "dateSource": row["date_source"], "tags": list(tags),
             "thumbnail": f"/api/recording/{identifier}/poster",
             "stream": f"/api/recording/{identifier}"}
 
@@ -163,7 +163,9 @@ class Studio:
                     (SELECT count(*) FROM videos WHERE videos.root=source_options.root) AS count
                 FROM source_options ORDER BY root
             """)]
-            tags = [row[0] for row in conn.execute("SELECT DISTINCT name FROM tags ORDER BY name LIMIT 80")]
+            tags = [row[0] for row in conn.execute("""
+                SELECT name FROM tags UNION SELECT name FROM video_tags ORDER BY name LIMIT 80
+            """)]
             years = [row[0] for row in conn.execute("""
                 SELECT DISTINCT substr(day,1,4) AS year FROM photos
                 UNION SELECT DISTINCT substr(day,1,4) FROM videos ORDER BY year DESC
@@ -206,8 +208,8 @@ class Studio:
             clauses.append("day BETWEEN ? AND ?")
             params.extend((year + "-01-01", year + "-12-31"))
         if tag:
-            clauses.append("EXISTS (SELECT 1 FROM tags WHERE photo_id=media.id AND name=? AND media.kind='photo')")
-            params.append(catalog.normalize(tag))
+            clauses.append("id IN (SELECT photo_id FROM tags WHERE name=? UNION SELECT video_id FROM video_tags WHERE name=?)")
+            params.extend([catalog.normalize(tag)] * 2)
         if source:
             clauses.append("root=?")
             params.append(source)
@@ -221,9 +223,9 @@ class Studio:
                 f"SELECT id,rel,day,date_source,kind FROM ({media}) AS media{where} ORDER BY day {order},id {order} LIMIT ? OFFSET ?",
                 (*params, PAGE_SIZE, offset),
             ).fetchall()
-            badges = get_tags(conn, [row["id"] for row in rows if row["kind"] == "photo"])
+            badges = get_tags(conn, [row["id"] for row in rows])
         return {"total": total, "items": [
-            public_video(row) if row["kind"] == "video" else public_photo(row, tags=badges.get(row["id"], ()))
+            (public_video if row["kind"] == "video" else public_photo)(row, tags=badges.get(row["id"], ()))
             for row in rows
         ]}
 
@@ -297,9 +299,9 @@ class Studio:
         if not isinstance(label, str) or not label.strip() or len(label) > 40:
             raise ValueError("40자 이내의 태그 이름을 입력해 주세요.")
         if any(i in self.demo for i in ids):
-            raise ValueError("내 보관함의 사진에 태그를 추가할 수 있습니다.")
+            raise ValueError("내 보관함의 자료에 태그를 추가할 수 있습니다.")
         with closing(catalog.open_catalog(self.db)) as conn:
-            return catalog.tag_photos(conn, label, ids)
+            return catalog.tag_media(conn, label, ids)
 
     def faces(self, identifier):
         if identifier in self.demo or not self.can_search_faces():
@@ -409,8 +411,12 @@ def get_tags(conn, ids):
     badges = {}
     if ids:
         placeholders = ",".join("?" for _ in ids)
-        for row in conn.execute(f"SELECT photo_id,name FROM tags WHERE photo_id IN ({placeholders}) ORDER BY name", ids):
-            badges.setdefault(row["photo_id"], []).append(row["name"])
+        for row in conn.execute(
+            f"SELECT photo_id AS id,name FROM tags WHERE photo_id IN ({placeholders}) "
+            f"UNION ALL SELECT video_id,name FROM video_tags WHERE video_id IN ({placeholders}) ORDER BY name",
+            (*ids, *ids),
+        ):
+            badges.setdefault(row["id"], []).append(row["name"])
     return badges
 
 

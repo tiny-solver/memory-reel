@@ -140,10 +140,10 @@ function renderFilters() {
   visible("timeline-person-field", people.length > 0);
 }
 
-function changeSpace(space, source = "") {
+function changeSpace(space, source = "", tag = "") {
   state.space = space;
   state.source = source;
-  state.tag = "";
+  state.tag = tag;
   state.faces = null;
   state.references = [];
   $("search").value = "";
@@ -602,6 +602,15 @@ async function start() {
         drafts.demo.photos = [sample.items[7], sample.items[5], sample.items[0]]
           .filter(Boolean).map((p) => ({ id: p.id, title: p.title, day: p.day }));
       }
+    }
+    const opening = new URLSearchParams(location.hash.slice(1));
+    const timeline = opening.get("timeline");
+    if (!demo && timeline && state.desk.tags.includes(timeline)) {
+      $("sort").value = "oldest";
+      changeSpace("library", "", timeline);
+      const person = (state.desk.timelinePeople || []).findIndex((item) => item.name === opening.get("person"));
+      if (person >= 0) $("timeline-person").value = String(person);
+      return;
     }
     changeSpace("demo");
   } catch (error) { $("photo-count").textContent = error.message; }
