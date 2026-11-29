@@ -58,7 +58,8 @@ def build(output, version, stage):
     html = html.replace('원본 사진은 연결한 폴더에 있어요.',
                         '가상 사진으로 만든 공개 체험')
     html = html.replace('사람과 날짜로 사진을 찾고,<br>고른 순간을 촬영순으로 이어 보세요.',
-                        '샘플 사진을 연도와 태그로 찾고,<br>고른 순간으로 앨범 영상을 만들어 보세요.')
+                        '내 AI 에이전트에게 맡기면 내 컴퓨터의 사진을 이렇게 정리하고<br>'
+                        '앨범 영상으로 만들 수 있어요. 가상 사진으로 먼저 체험해 보세요.')
     html = html.replace('<option value="1920">Full HD 1080p</option><option value="3840">4K 2160p</option>', "")
     start_local = (ROOT / "deploy" / "start_local.html").read_text(encoding="utf-8")
     html = html.replace('          </div>\n          <span class="hero-caption"',
@@ -89,8 +90,9 @@ def build(output, version, stage):
 .start-prompt { min-width: 0; }
 .start-prompt textarea { width: 100%; min-height: 136px; margin: 8px 0; resize: vertical; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 7px; padding: 10px; font: inherit; font-size: 13px; line-height: 1.4; }
 .start-prompt #copy-agent-status { display: inline; margin-left: 6px; font-size: 13px; }
-.start-sharing, .start-source { border-top: 1px solid var(--rule); padding-top: 15px; }
+.start-sharing, .start-source, .start-frame { border-top: 1px solid var(--rule); padding-top: 15px; }
 .public-links { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 11px; }
+.start-frame { grid-column: 1 / -1; }
 .release { flex: 0 0 auto; }
 .notice-page { max-width: 650px; padding: 28px 19px; margin: auto; line-height: 1.6; }
 .notice-page article { margin-top: 24px; padding-top: 15px; border-top: 1px solid var(--rule); }
