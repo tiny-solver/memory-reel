@@ -11,10 +11,14 @@
   <script defer src="__SCRIPT__"></script>
 </head>
 <body class="share-showcase">
-  <header class="share-header">
-    <a class="wordmark" href="/demo">Memory<span class="reel"> Reel</span></a>
-    <span>공개 데모</span>
-  </header>
+  <aside class="sidebar" aria-label="공유 데모">
+    <a class="wordmark" href="/demo">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Memory<span class="reel"> Reel</span><small>사진 보관함 · 앨범 영상</small></span>
+    </a>
+    __SIDEBAR_FOOTER__
+  </aside>
+  <div class="workspace share-workspace">
   __WORKFLOW_NAV__
   <main class="share-main" data-share-demo>
     <div class="share-intro">
@@ -58,5 +62,6 @@
     </div>
     <p class="share-explainer">내 사진으로 영상도 만들어 보고 싶다면 <a href="/demo#on-your-computer">내 컴퓨터에서 시작하기</a>를 열어보세요.</p>
   </main>
+  </div>
 </body>
 </html>
