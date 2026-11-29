@@ -12,13 +12,16 @@ WEB = ROOT / "src" / "memory_reel" / "web"
 
 def workflow_nav(active):
     tabs = []
-    for name, title, path in (("create", "만들기", "/"), ("share", "공유하기", "/share")):
+    for name, title, path in (("create", "제작 데모", "/demo"), ("share", "공유 데모", "/demo/share")):
         current = ' aria-current="page"' if name == active else ""
         tabs.append(f'<a href="{path}"{current}>{title}</a>')
     return (
         '<nav class="workflow-nav" aria-label="Memory Reel 이용 흐름">'
-        '<strong>만들고 <span aria-hidden="true">→</span><span class="sr-only"> 나서 </span> 공유하고</strong>'
-        '<div class="workflow-switch">' + "".join(tabs) + '</div></nav>'
+        '<strong>샘플로 만들고 <span aria-hidden="true">→</span><span class="sr-only"> 나서 </span> 공유하기</strong>'
+        '<div class="workflow-switch">' + "".join(tabs) + '</div>'
+        '<div class="workflow-links">'
+        '<a href="https://github.com/tiny-solver/memory-reel">GitHub 오픈소스</a>'
+        '<a href="https://tinysolver.me/">타이니솔버</a></div></nav>'
     )
 
 
@@ -53,22 +56,24 @@ def build(output, version, stage):
     html = (WEB / "index.html").read_text(encoding="utf-8")
     html = html.replace('<html lang="ko">', '<html lang="ko" class="public-demo">')
     html = html.replace('    <main class="desk">', f'{workflow_nav("create")}\n    <main class="desk">', 1)
-    html = html.replace("./sample.mp4", "./" + sample_video)
+    html = html.replace("./sample.mp4", "/" + sample_video)
+    html = html.replace('class="wordmark" href="/"', 'class="wordmark" href="/demo"')
     html = html.replace("<title>Memory Reel · 사진 보관함</title>",
-                        "<title>Memory Reel · 공개 체험</title>")
+                        "<title>Memory Reel · 제작 데모</title>")
     html = html.replace('<script src="./app.js" defer></script>',
                         f'<meta name="app-version" content="{version}">\n'
                         '  <meta name="description" content="사진을 모아 영상으로 만들고, 완성한 영상의 공유를 체험하는 Memory Reel 공개 데모.">\n'
                         '  <meta property="og:title" content="Memory Reel · 사진으로 만드는 앨범 영상">\n'
                         '  <meta property="og:description" content="타이니솔버가 만든 오픈소스 사진 정리 도구. 브라우저에서 가상 사진으로 앨범을 만들어 보세요.">\n'
-                        '  <meta property="og:url" content="https://memory-reel.tinysolver.me/">\n'
+                        '  <link rel="canonical" href="https://memory-reel.tinysolver.me/demo">\n'
+                        '  <meta property="og:url" content="https://memory-reel.tinysolver.me/demo">\n'
                         f'  <meta property="og:image" content="https://memory-reel.tinysolver.me/{photos[0]["file"]}">\n'
-                        f'  <script src="./{recorder}" defer></script>\n'
-                        f'  <script src="./{app}" defer></script>')
+                        f'  <script src="/{recorder}" defer></script>\n'
+                        f'  <script src="/{app}" defer></script>')
     html = html.replace('<span id="location">샘플 보관함</span>',
                         '<span id="location">공개 체험</span>')
     html = html.replace('<button class="button line top-connect" data-connect><span aria-hidden="true">+</span> 폴더 연결</button>',
-                        '<a class="button line release" href="./notices">새 소식</a>')
+                        '<a class="button line release" href="/notices">새 소식</a>')
     html = html.replace('원본 사진은 연결한 폴더에 있어요.',
                         '가상 사진으로 만든 공개 체험')
     html = html.replace('사람과 날짜로 사진을 찾고,<br>고른 순간을 촬영순으로 이어 보세요.',
@@ -86,7 +91,7 @@ def build(output, version, stage):
                         '      <div class="public-links">\n'
                         '        <a href="https://tinysolver.me/">만든 곳 · 타이니솔버</a>\n'
                         '        <a class="button line" href="https://github.com/tiny-solver/memory-reel#local-studio">설치와 사용법</a>\n'
-                        f'        <a href="./notices">{shown_version}</a>\n'
+                        f'        <a href="/notices">{shown_version}</a>\n'
                         '      </div>\n'
                         '    </footer>')
     css = (WEB / "style.css").read_text(encoding="utf-8") + """
@@ -118,7 +123,7 @@ def build(output, version, stage):
 """
     css += (ROOT / "deploy" / "share_demo.css").read_text(encoding="utf-8")
     styles = asset("style.css", css.encode())
-    html = html.replace('href="./style.css"', f'href="./{styles}"')
+    html = html.replace('href="./style.css"', f'href="/{styles}"')
     (output / "index.html").write_text(html, encoding="utf-8")
     share = (ROOT / "deploy" / "share_demo.html").read_text(encoding="utf-8")
     for token, content in {
@@ -141,7 +146,7 @@ def build(output, version, stage):
         '<!doctype html><html lang="ko"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<meta name="app-version" content="{version}"><link rel="stylesheet" href="./{styles}">'
-        '<title>새 소식 · Memory Reel</title><main class="notice-page"><a href="./">Memory Reel</a>'
+        '<title>새 소식 · Memory Reel</title><main class="notice-page"><a href="/demo">Memory Reel</a>'
         f'<h1>새 소식</h1><p>지금 버전 {shown_version}</p>{entries}</main></html>',
         encoding="utf-8",
     )

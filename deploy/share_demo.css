@@ -4,6 +4,8 @@
   border-radius: 8px; background: var(--white); color: var(--forest);
 }
 .workflow-nav strong { font-size: 14px; }
+.workflow-links { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.workflow-links a { padding-block: 5px; text-underline-offset: .2em; }
 .workflow-switch { display: flex; padding: 3px; gap: 4px; border: 1px solid var(--rule); border-radius: 7px; }
 .workflow-switch a { padding: 4px 11px; border-radius: 4px; font-size: 13px; font-weight: 700; text-decoration: none; }
 .workflow-switch a[aria-current="page"] { color: #fff; background: #234839; }

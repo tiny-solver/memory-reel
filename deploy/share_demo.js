@@ -37,7 +37,7 @@ if (Number.isSafeInteger(expiry) && expiry > 0) {
   const input = editor.querySelector("[data-example-link]");
   const feedback = editor.querySelector("[data-copy-feedback]");
   editor.querySelector("[data-example-make]").addEventListener("click", () => {
-    const url = new URL("/share", location.origin);
+    const url = new URL("/demo/share", location.origin);
     const duration = Number(editor.querySelector("[data-example-duration]").value);
     url.searchParams.set("until", String(Math.floor(Date.now() / 1000) + duration));
     input.value = url.href;
