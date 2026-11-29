@@ -1,0 +1,51 @@
+name: ${APP:?}-${STAGE:?}
+
+services:
+  web:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${IMAGE_TAG:?}
+        STAGE: ${STAGE:?}
+    image: ${APP}-${STAGE}:${IMAGE_TAG:?}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/var/cache/nginx, /var/run, /tmp]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    cpus: 0.25
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 3s
+    networks:
+      traefik:
+        aliases: ["${APP}-${STAGE}-web"]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik"
+      - "traefik.http.routers.${APP}-${STAGE}-web.rule=Host(`${WEB_HOST:?}`)"
+      - "traefik.http.routers.${APP}-${STAGE}-web.entrypoints=web"
+      - "traefik.http.routers.${APP}-${STAGE}-web.middlewares=${APP}-${STAGE}-reach,${APP}-${STAGE}-robots,${APP}-${STAGE}-retry"
+      - "traefik.http.routers.${APP}-${STAGE}-web.service=${APP}-${STAGE}-web"
+      - "traefik.http.services.${APP}-${STAGE}-web.loadbalancer.server.port=80"
+      - "traefik.http.middlewares.${APP}-${STAGE}-reach.ipallowlist.sourcerange=${REACH:?}"
+      - "traefik.http.middlewares.${APP}-${STAGE}-robots.headers.customresponseheaders.X-Robots-Tag=${X_ROBOTS_TAG:?}"
+      - "traefik.http.middlewares.${APP}-${STAGE}-retry.retry.attempts=3"
+      - "codepoet.tenant=tinysolver"
+      - "codepoet.repo=memory-reel"
+      - "codepoet.service=memory-reel"
+      - "codepoet.stage=${STAGE}"
+      - "codepoet.access=${SITE_ACCESS:?}"
+      - "codepoet.url=${WEB_HOST}"
+      - "codepoet.tier=${TIER:?}"
+      - "codepoet.rollout=zero-downtime"
+
+networks:
+  traefik:
+    external: true

@@ -24,17 +24,6 @@ PAGE_SIZE = 24
 MAX_SHOTS = 200
 PHOTO_ID = re.compile(r"[a-f0-9]{20}")
 JOB_ID = re.compile(r"[a-f0-9]{24}")
-DEMO_PHOTOS = (
-    ("잔디밭에서 보낸 오후", "2025-09-21", "가족,소율,엄마,아빠"),
-    ("창가의 소율", "2025-09-14", "가족,소율"),
-    ("파도가 밀려오는 날", "2025-08-09", "가족,소율,엄마,아빠"),
-    ("아빠와 숲 산책", "2025-07-13", "가족,소율,아빠"),
-    ("딸기를 씻던 날", "2025-05-18", "가족,소율,엄마"),
-    ("낙엽길을 따라", "2024-10-19", "가족,소율,엄마"),
-    ("물놀이하는 오후", "2024-07-20", "가족,소율"),
-    ("첫눈이 내린 숲", "2023-12-17", "가족,소율,엄마,아빠"),
-    ("여섯 살 생일", "2023-04-08", "가족,소율"),
-)
 ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/app.js": ("app.js", "text/javascript")}
 
@@ -80,14 +69,13 @@ class Studio:
         self.demo = {}
         self.references = {}
         self.references_lock = threading.Lock()
-        for i, (title, day, tags) in enumerate(DEMO_PHOTOS, 1):
-            rel = f"{i:02}.jpg"
-            if not (WEB / "demo" / rel).is_file():
-                continue
-            identifier = f"{i:020x}"
-            self.demo[identifier] = {"id": identifier, "root": str(WEB / "demo"), "rel": rel,
-                                     "day": day, "date_source": "demo", "title": title,
-                                     "tags": tags.split(",")}
+        photo_dir = WEB / "demo"
+        for picture in json.loads((photo_dir / "manifest.json").read_text(encoding="utf-8")):
+            identifier, rel = picture["id"], picture["file"]
+            if (photo_dir / rel).is_file():
+                self.demo[identifier] = {"id": identifier, "root": str(photo_dir), "rel": rel,
+                                         "day": picture["day"], "date_source": "demo",
+                                         "title": picture["title"], "tags": picture["tags"]}
         with closing(catalog.open_catalog(self.db)):
             pass
 
