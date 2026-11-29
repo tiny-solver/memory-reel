@@ -19,3 +19,7 @@ dist/
 /demo/
 *.plan.json
 .DS_Store
+
+*.onnx
+*.tar
+*.tar.gz
