@@ -10,6 +10,18 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "memory_reel" / "web"
 
 
+def workflow_nav(active):
+    tabs = []
+    for name, title, path in (("create", "만들기", "/"), ("share", "공유하기", "/share")):
+        current = ' aria-current="page"' if name == active else ""
+        tabs.append(f'<a href="{path}"{current}>{title}</a>')
+    return (
+        '<nav class="workflow-nav" aria-label="Memory Reel 이용 흐름">'
+        '<strong>만들고 <span aria-hidden="true">→</span><span class="sr-only"> 나서 </span> 공유하고</strong>'
+        '<div class="workflow-switch">' + "".join(tabs) + '</div></nav>'
+    )
+
+
 def build(output, version, stage):
     sample = WEB / "demo"
     photos = json.loads((sample / "manifest.json").read_text(encoding="utf-8"))
@@ -34,17 +46,19 @@ def build(output, version, stage):
     recorder = (ROOT / "deploy" / "demo.js").read_text(encoding="utf-8")
     recorder = asset("demo.js", recorder.replace("__DEMO_MANIFEST__", manifest).encode())
     app = asset("app.js", (WEB / "app.js").read_bytes())
+    share_js = asset("share-demo.js", (ROOT / "deploy" / "share_demo.js").read_bytes())
 
     version = escape(version, quote=True)
     shown_version = version if stage == "prod" else f"{version} · {stage}"
     html = (WEB / "index.html").read_text(encoding="utf-8")
     html = html.replace('<html lang="ko">', '<html lang="ko" class="public-demo">')
+    html = html.replace('    <main class="desk">', f'{workflow_nav("create")}\n    <main class="desk">', 1)
     html = html.replace("./sample.mp4", "./" + sample_video)
     html = html.replace("<title>Memory Reel · 사진 보관함</title>",
                         "<title>Memory Reel · 공개 체험</title>")
     html = html.replace('<script src="./app.js" defer></script>',
                         f'<meta name="app-version" content="{version}">\n'
-                        '  <meta name="description" content="가상 가족 사진을 골라 앨범 영상으로 만드는 Memory Reel 공개 체험.">\n'
+                        '  <meta name="description" content="사진을 모아 영상으로 만들고, 완성한 영상의 공유를 체험하는 Memory Reel 공개 데모.">\n'
                         '  <meta property="og:title" content="Memory Reel · 사진으로 만드는 앨범 영상">\n'
                         '  <meta property="og:description" content="타이니솔버가 만든 오픈소스 사진 정리 도구. 브라우저에서 가상 사진으로 앨범을 만들어 보세요.">\n'
                         '  <meta property="og:url" content="https://memory-reel.tinysolver.me/">\n'
@@ -59,7 +73,7 @@ def build(output, version, stage):
                         '가상 사진으로 만든 공개 체험')
     html = html.replace('사람과 날짜로 사진을 찾고,<br>고른 순간을 촬영순으로 이어 보세요.',
                         '내 AI 에이전트에게 맡기면 내 컴퓨터의 사진을 이렇게 정리하고<br>'
-                        '앨범 영상으로 만들 수 있어요. 가상 사진으로 먼저 체험해 보세요.')
+                        '앨범 영상으로 만들 수 있어요. 완성한 영상의 공유도 샘플로 체험할 수 있어요.')
     html = html.replace('<option value="1920">Full HD 1080p</option><option value="3840">4K 2160p</option>', "")
     start_local = (ROOT / "deploy" / "start_local.html").read_text(encoding="utf-8")
     html = html.replace('          </div>\n          <span class="hero-caption"',
@@ -102,9 +116,21 @@ def build(output, version, stage):
   .start-local { grid-template-columns: 1fr; margin: 18px 13px; padding: 17px; }
 }
 """
+    css += (ROOT / "deploy" / "share_demo.css").read_text(encoding="utf-8")
     styles = asset("style.css", css.encode())
     html = html.replace('href="./style.css"', f'href="./{styles}"')
     (output / "index.html").write_text(html, encoding="utf-8")
+    share = (ROOT / "deploy" / "share_demo.html").read_text(encoding="utf-8")
+    for token, content in {
+        "__WORKFLOW_NAV__": workflow_nav("share"),
+        "__SAMPLE_VIDEO__": "/" + sample_video,
+        "__SAMPLE_POSTER__": "/" + photos[0]["file"],
+        "__STYLES__": "/" + styles,
+        "__SCRIPT__": "/" + share_js,
+        "__VERSION__": version,
+    }.items():
+        share = share.replace(token, content)
+    (output / "share.html").write_text(share, encoding="utf-8")
     notes = json.loads((ROOT / "notices.json").read_text(encoding="utf-8"))
     entries = "".join(
         f'<article><time>{escape(note["date"])}</time><h2>{escape(note["title"])}</h2>'
