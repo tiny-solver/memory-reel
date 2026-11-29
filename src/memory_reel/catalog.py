@@ -101,17 +101,22 @@ def files(root, ignore=None):
                     yield File(root, path.relative_to(root), metadata.st_size, metadata.st_mtime_ns)
 
 
-def camera_day(image):
+def camera_time(image):
     exif = image.getexif()
     sub = exif.get_ifd(EXIF_SUB_IFD)
     for value in (sub.get(36867), exif.get(36867), sub.get(36868), exif.get(306)):
         if not isinstance(value, str):
             continue
         try:
-            return date.fromisoformat(value[:10].replace(":", "-")).isoformat()
+            return datetime.fromisoformat(value[:10].replace(":", "-") + value[10:19])
         except ValueError:
             continue
     return None
+
+
+def camera_day(image):
+    captured = camera_time(image)
+    return captured.date().isoformat() if captured else None
 
 
 def dated_path(relative):

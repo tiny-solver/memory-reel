@@ -1,7 +1,7 @@
 """The agent-facing interface. Successful commands print JSON."""
 
 import argparse
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import date
 from hashlib import sha256
 import json
@@ -12,6 +12,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tarfile
 
 from . import catalog
 from .demo import make_demo
@@ -83,6 +84,33 @@ def parser():
     video.add_argument("--audio", type=Path, help="Optional local soundtrack.")
     video.add_argument("--font", type=Path, help="Optional .ttf, .ttc, or .otf font.")
     video.add_argument("--force", action="store_true")
+
+    people = commands.add_parser("people", help="Search a local photo collection for selected reference faces.")
+    people.add_argument("--models", type=Path, default=default / "memory-reel" / "models")
+    person_actions = people.add_subparsers(dest="person_command", required=True)
+    person_actions.add_parser("setup", help="Get and verify the pinned OpenCV models.")
+    reference = person_actions.add_parser("reference", help="Number each detected face in a reference photo.")
+    reference.add_argument("photo", type=Path)
+    reference.add_argument("--out", type=Path)
+    person_index = person_actions.add_parser("index", help="Build or refresh the local face index.")
+    person_index.add_argument("folders", nargs="+", type=Path)
+    person_index.add_argument("--workers", type=positive, default=min(6, os.cpu_count() or 2))
+    person_index.add_argument("--synology-cache", action="store_true")
+    person_index.add_argument("--archive", help="Read one source as a relative-path tar stream. Use - for stdin.")
+    person_index.add_argument("--progress", action="store_true")
+    person_find = person_actions.add_parser("find", help="Find photos containing one or more selected faces.")
+    person_find.add_argument("photo", type=Path)
+    person_find.add_argument("--face", type=positive, action="append", default=[])
+    person_find.add_argument("--minimum", type=float, default=0.363)
+    person_find.add_argument("--require", type=positive, default=1)
+    person_find.add_argument("--limit", type=int, default=100, help="Use zero to return all matching photos.")
+    person_find.add_argument("--omit", action="append", default=[])
+    person_find.add_argument("--out", type=Path, help="Save results as a storyboard for the sheet command.")
+    pick = person_actions.add_parser("pick", help="Turn confirmed face matches into a capture-ordered storyboard.")
+    pick.add_argument("matches", type=Path)
+    pick.add_argument("--ids", nargs="+", required=True)
+    pick.add_argument("--title", default="Memory Reel")
+    pick.add_argument("--out", type=Path, required=True)
 
     demo = commands.add_parser("demo", help="Generate original sample pictures and run the complete workflow.")
     demo.add_argument("folder", type=Path)
@@ -161,7 +189,64 @@ def load_plan(path):
     return plan
 
 
+def run_people(args):
+    from . import people
+
+    models = args.models.expanduser()
+    action = args.person_command
+    if action == "setup":
+        return people.setup(models)
+    if action == "reference":
+        features = people.reference(args.photo, models, args.out)
+        return [{"face": i, "box": box} for i, (box, _) in enumerate(features, 1)]
+    if action == "pick":
+        matches = load_plan(args.matches)
+        ids = list(dict.fromkeys(args.ids))
+        if len(ids) > 200 or not all(re.fullmatch(r"[0-9a-f]{4,20}", value) for value in ids):
+            raise ValueError("Provide up to 200 valid photo IDs.")
+        plan = {"version": 1, "title": args.title, "shots": people.verify_selection(matches["shots"], ids)}
+        save_plan(args.out, plan)
+        return {"plan": str(args.out), **plan}
+    if action == "index":
+        if not 1 <= args.workers <= 16:
+            raise ValueError("People indexing supports between 1 and 16 workers.")
+        if args.archive and (len(args.folders) != 1 or args.synology_cache):
+            raise ValueError("Archive mode requires one source folder and its own previews.")
+        with closing(people.open_index(args.db)) as conn:
+            output = []
+            for folder in args.folders:
+                root = folder.expanduser().resolve(strict=True)
+                if not root.is_dir():
+                    raise ValueError(f"Expected a directory: {root}")
+                if args.archive:
+                    stream = nullcontext(sys.stdin.buffer) if args.archive == "-" else open(args.archive, "rb")
+                    with stream as archive:
+                        images = people.archive_files(root, archive)
+                        stats = people.index(conn, root, images, models, args.workers, args.progress)
+                else:
+                    images = people.photo_files(root, args.synology_cache)
+                    stats = people.index(conn, root, images, models, args.workers, args.progress, prune=True)
+                output.append({"root": str(root), **stats})
+            return output
+    if not 0 <= args.minimum <= 1 or args.limit < 0:
+        raise ValueError("Minimum must be from 0 to 1 and limit must be non-negative.")
+    features = people.reference(args.photo, models)
+    selected = list(dict.fromkeys(args.face)) or ([1] if len(features) == 1 else [])
+    if not selected or max(selected) > len(features) or args.require > len(selected):
+        raise ValueError("Choose valid --face numbers using 'memory-reel people reference'.")
+    with closing(people.open_index(args.db)) as conn:
+        profiles = people.reference_profiles(conn, args.photo, features, selected)
+        results = people.search(conn, profiles, minimum=args.minimum, limit=args.limit,
+                               omit=args.omit, require=args.require)
+    if args.out:
+        save_plan(args.out, {"version": 1, "title": "People matches",
+                             "reference_faces": selected, "shots": results})
+    return results
+
+
 def run(args):
+    if args.command == "people":
+        return run_people(args)
     if args.command == "demo":
         folder = args.folder.resolve()
         source, reference = make_demo(folder)
@@ -203,7 +288,7 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         result = run(args)
-    except (OSError, ValueError, RuntimeError, sqlite3.Error, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, RuntimeError, sqlite3.Error, subprocess.CalledProcessError, tarfile.TarError) as error:
         print(f"memory-reel: {error}", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2, ensure_ascii=True))

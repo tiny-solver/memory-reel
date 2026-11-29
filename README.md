@@ -36,6 +36,29 @@ memory-reel render memories.plan.json --out time-capsule.mp4
 
 - **Build an album you can retrieve again.** After reviewing the pictures, run `memory-reel tag "friends" FIRST_ID SECOND_ID` to save that selection locally. Later, `sample --tag "friends" --out friends.plan.json` recalls it. Repeat the tag command as you confirm photographs from more dates.
 
+## Find the same people across different days
+
+People search is an opt-in local feature. Install its dependencies, then download the pinned detector and recognition models once.
+
+```sh
+uv tool install "memory-reel[people] @ git+https://github.com/tiny-solver/memory-reel.git"
+memory-reel people setup
+memory-reel people reference reference.jpg --out numbered-faces.jpg
+memory-reel people index "/Volumes/Family/Photos" "$HOME/Pictures/Albums" --progress
+memory-reel people find reference.jpg --face 1 --face 2 --omit "Excluded trip" \
+  --limit 60 --out matches.plan.json
+memory-reel sheet matches.plan.json --out matches.jpg
+memory-reel people pick matches.plan.json --ids FIRST_ID SECOND_ID \
+  --title "Time together" --out together.plan.json
+memory-reel render together.plan.json --out together.mp4
+```
+
+Choose the face numbers from the annotated reference. Matching any selected face is the default. Use `--require 2` to look for both people in the same photo, or `--limit 0` for all results above the threshold. The shortlist includes similarity scores and provisional dates. Check the photos together, then `people pick` rereads their original metadata and orders the confirmed selection by capture time.
+
+The index stores local numerical face embeddings. It can reuse readable Synology previews with `--synology-cache`, or ingest a relative-path tar stream of previews with `--archive -` when the NAS serves them more efficiently. Identical, unchanged files skip the face models on the next run. Smaller faces, occlusion, age differences, and near-duplicates can affect results, so treat the scores as a shortlist for review. Keep the face index and its photo manifests on your own computer.
+
+The detector is [YuNet (MIT)](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet), and the recognizer is [SFace (Apache 2.0)](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface). Both run through [OpenCV](https://docs.opencv.org/4.x/d0/dd4/tutorial_dnn_face.html).
+
 ## Work with an agent
 
 Give your agent a folder and a goal, for example:
@@ -54,7 +77,7 @@ See [agent instructions](AGENTS.md) for the commands, review step, and how to wo
 | Reference and sampling | A 256-bit image difference hash and grayscale comparison find near-identical pictures. Sampling spans different dates and removes matching fingerprints. A contact sheet lets you confirm which people and moments belong. |
 | Video | [Pillow and pillow-heif](https://pillow-heif.readthedocs.io/en/latest/pillow-plugin.html) read photos. [FFmpeg](https://ffmpeg.org/documentation.html) encodes the scenes as an H.264 MP4. |
 
-The reference search finds a copy or near-duplicate of the **same scene**. To find the same people on other dates, use known dates or folders and confirm the candidates in the sheet.
+`find` locates the same scene. `people find` lets you choose the people in a reference photo and discover candidates from other dates.
 
 The tool processes photos on the computer. The index is local and source images are read-only. Plans and sheets can contain private locations or images, so keep them out of published examples. An AI agent's own data handling depends on how you run that agent.
 

@@ -4,13 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "memory-reel"
-version = "0.1.0"
+version = "0.2.0"
 description = "Find scattered photos and make a video time capsule on your own computer."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{name = "TinySolver"}]
 dependencies = ["Pillow>=11.2,<13", "pillow-heif>=0.22,<2"]
+
+[project.optional-dependencies]
+people = ["opencv-python-headless>=4.10,<5", "numpy>=1.26,<3"]
 
 [project.scripts]
 memory-reel = "memory_reel.cli:main"
