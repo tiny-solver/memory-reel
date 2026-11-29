@@ -17,6 +17,7 @@ from .web_media import send_media
 
 WEB = Path(__file__).with_name("web")
 VIDEOS = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm"}
+MUSIC = {".mp3": "audio/mpeg", ".m4a": "audio/mp4"}
 ASSETS = {"/": ("frame.html", "text/html"), "/frame.js": ("frame.js", "text/javascript"),
           "/frame.css": ("frame.css", "text/css")}
 PRIVATE_NETWORKS = tuple(map(ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
@@ -38,7 +39,8 @@ def media_paths(folder):
 
 
 class FrameServer(ThreadingHTTPServer):
-    def __init__(self, host, port, playlist, seconds):
+    def __init__(self, host, port, playlist, seconds, music=None):
+        self.music = music
         self.playlist = tuple(playlist)
         self.seconds = seconds
         self.code = secrets.token_urlsafe(18)
@@ -100,14 +102,20 @@ class FrameHandler(BaseHTTPRequestHandler):
             if route in ASSETS:
                 path, content_type = ASSETS[route]
                 return self.reply(HTTPStatus.OK, (WEB / path).read_bytes(), content_type + "; charset=utf-8")
-            if route == "/playlist" or re.fullmatch(r"/media/\d{1,12}", route):
+            if route in {"/playlist", "/music"} or re.fullmatch(r"/media/\d{1,12}", route):
                 if not self.authorized():
                     return self.reply(HTTPStatus.UNAUTHORIZED)
                 if route == "/playlist":
                     items = [{"video": p.suffix.lower() in VIDEOS, "url": f"/media/{i}"}
                              for i, p in enumerate(self.server.playlist)]
-                    payload = json.dumps({"seconds": self.server.seconds, "items": items}).encode()
-                    return self.reply(HTTPStatus.OK, payload, "application/json")
+                    playlist = {"seconds": self.server.seconds, "items": items}
+                    if self.server.music:
+                        playlist["music"] = "/music"
+                    return self.reply(HTTPStatus.OK, json.dumps(playlist).encode(), "application/json")
+                if route == "/music":
+                    if not self.server.music:
+                        return self.reply(HTTPStatus.NOT_FOUND)
+                    return self.send_file(self.server.music, MUSIC[self.server.music.suffix.lower()])
                 return self.media(int(route.rsplit("/", 1)[1]))
             return self.reply(HTTPStatus.NOT_FOUND)
         except (BrokenPipeError, ConnectionResetError):
@@ -119,22 +127,31 @@ class FrameHandler(BaseHTTPRequestHandler):
 
     def media(self, index):
         path = self.server.playlist[index]
+        if content_type := VIDEOS.get(path.suffix.lower()):
+            return self.send_file(path, content_type)
         if path.resolve(strict=True) != path or not path.is_file():
             return self.reply(HTTPStatus.NOT_FOUND)
-        if content_type := VIDEOS.get(path.suffix.lower()):
-            return send_media(self, path, content_type, head=self.command == "HEAD")
         with BytesIO() as data:
             open_photo(path, 1920).save(data, "JPEG", quality=90, optimize=True)
             return self.reply(HTTPStatus.OK, data.getvalue(), "image/jpeg")
 
+    def send_file(self, path, content_type):
+        if path.resolve(strict=True) != path or not path.is_file():
+            return self.reply(HTTPStatus.NOT_FOUND)
+        return send_media(self, path, content_type, head=self.command == "HEAD")
 
-def serve(folder, host, port, seconds):
+
+def serve(folder, host, port, seconds, music=None):
     address = ip_address(host)
     if address.version != 4 or not (address.is_loopback or any(address in net for net in PRIVATE_NETWORKS)):
         raise ValueError("Use the private Wi-Fi IPv4 address of your computer, or 127.0.0.1.")
     if not 0 <= port <= 65535:
         raise ValueError("Use a port between 0 and 65535.")
-    with FrameServer(host, port, media_paths(folder), seconds) as server:
+    if music is not None:
+        music = music.expanduser().resolve(strict=True)
+        if not music.is_file() or music.suffix.lower() not in MUSIC:
+            raise ValueError("Choose an MP3 or M4A file for the background music.")
+    with FrameServer(host, port, media_paths(folder), seconds, music) as server:
         link = f"{server.origin}/#{server.code}"
         print(f"Memory Reel Frame · {link}", flush=True)
         try:

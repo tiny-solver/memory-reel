@@ -14,8 +14,12 @@ input { min-width: 6rem; flex: 1; border: 1px solid #768c80; }
 button { color: #17241c; background: #dfe99e; cursor: pointer; border: 1px solid transparent; font-weight: 650; }
 button:focus-visible, input:focus-visible { outline: 2px solid #dfe99e; outline-offset: 3px; }
 #stage { background: #0a0d0a; position: fixed; inset: 0; cursor: pointer; }
-#stage img, #stage video { display: block; height: 100%; width: 100%; object-fit: contain; }
+#picture, #stage video { position: absolute; inset: 0; height: 100%; width: 100%; }
+#picture:not([hidden]) { background: #0a0d0a; }
+#picture img, #stage video { display: block; height: 100%; width: 100%; object-fit: contain; }
 .controls { position: fixed; inset: auto max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); margin: auto; width: max-content; max-width: calc(100% - 20px); display: flex; justify-content: center; align-items: center; gap: 5px; flex-wrap: wrap; padding: 6px; background: #101613e6; border: 1px solid #526457; border-radius: 11px; }
 .controls button { background: #25352c; color: #f5f5ee; }
 .controls output { color: #e3eccf; padding: 0 .45em; font-variant-numeric: tabular-nums; }
 .status { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; width: fit-content; max-width: calc(100% - 20px); margin: 0 auto; padding: .55em .8em; background: #19221bed; border-radius: 8px; }
+
+.status button { margin-left: 5px; }

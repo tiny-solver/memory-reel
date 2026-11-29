@@ -23,7 +23,10 @@
       <button id="start" hidden>액자 시작</button>
       <p id="setup-status" role="status">연결을 확인하는 중…</p>
     </section>
-    <div id="stage" aria-label="앨범 사진과 영상" hidden></div>
+    <div id="stage" aria-label="앨범 사진과 영상" hidden>
+      <video id="player" playsinline preload="metadata" aria-label="앨범 영상"></video>
+      <div id="picture"></div>
+    </div>
     <div id="controls" class="controls" hidden>
       <button id="previous" aria-label="이전">‹</button>
       <button id="toggle">일시 정지</button>
@@ -32,7 +35,10 @@
       <button id="fullscreen" hidden>전체 화면</button>
       <output id="position" aria-label="현재 항목"></output>
     </div>
-    <p id="status" class="status" role="status" hidden></p>
+    <div id="status" class="status" hidden>
+      <span id="status-text" role="status"></span>
+      <button id="retry-play" type="button" hidden>재생하기</button>
+    </div>
   </main>
 </body>
 </html>
