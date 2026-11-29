@@ -214,8 +214,12 @@ class Studio:
             clauses.append("root=?")
             params.append(source)
         if text:
-            clauses.append("instr(label, ?) > 0")
-            params.append(text)
+            clauses.append("""(
+                instr(label, ?) > 0
+                OR id IN (SELECT photo_id FROM tags WHERE instr(name, ?) > 0
+                          UNION SELECT video_id FROM video_tags WHERE instr(name, ?) > 0)
+            )""")
+            params.extend([text] * 3)
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
         with closing(catalog.open_catalog(self.db)) as conn:
             total = conn.execute(f"SELECT count(*) FROM ({media}) AS media{where}", params).fetchone()[0]
