@@ -1,8 +1,8 @@
 # Memory Reel
 
-**Give your local AI agent one photo. Find the day it came from and make a short video you can watch together.**
+**Find photos across years and turn the ones you choose into a short video.**
 
-메모리 릴은 NAS, 컴퓨터 폴더, Google Drive에 흩어진 사진을 찾아 타임캡슐 영상으로 엮는 로컬 도구입니다. 사진 한 장으로 시작해 후보를 한 화면에서 함께 고르고, 짧은 영상으로 기억을 꺼내 볼 수 있습니다.
+Memory Reel finds photos on a NAS, in folders on your computer, or in Google Drive. Use Synology Photos people albums to find pictures of your children across different years.
 
 [Watch the sample video](https://github.com/tiny-solver/memory-reel/releases/download/v0.1.0/memory-reel-demo.mp4)
 
@@ -14,7 +14,31 @@ You need [uv](https://docs.astral.sh/uv/getting-started/installation/) or a Pyth
 uvx --from git+https://github.com/tiny-solver/memory-reel.git memory-reel demo ./memory-demo
 ```
 
-Open `memory-demo/memory-reel-demo.mp4`. The demo builds its own illustrated sample photos, finds the original of a resized reference, and saves a photo grid and an MP4.
+Open `memory-demo/memory-reel-demo.mp4`. The demo generates sample pictures, then finds the original of a smaller copy. It saves a contact sheet, an image containing the photo previews, and an MP4.
+
+## Browse Synology Photos people albums
+
+Find pictures of a child across years using the **People** albums in Synology Photos. Install Memory Reel by following [Use your photos](#use-your-photos). The commands fetch previews for review and make a 4K MP4 from the originals you select.
+
+Mount your personal `Photos` folder in Finder or your file manager. Pass that folder as `--root`. For the Shared Space, use `--space shared` and mount the shared `photo` folder. Use an account on DiskStation Manager (DSM), the Synology NAS operating system. The commands prompt for your password and, if DSM requests it, your two-step verification code. They use the [DSM Web API for sign-in](https://global.download.synology.com/download/Document/Software/DeveloperGuide/Os/DSM/All/enu/DSM_Login_Web_API_Guide_enu.pdf) and the People endpoints provided by Synology Photos. The integration targets DSM 7 with Synology Photos 1.9.
+
+```sh
+memory-reel synology albums --server https://nas.example:5001 --user my-account
+
+memory-reel synology find --server https://nas.example:5001 --user my-account \
+  --root "/Volumes/Family/Photos" --album 42 --album 81 \
+  --per-year 6 --omit "제주" --out growing-up-review
+
+# Open growing-up-review/candidates-01.jpg and any later sheets first.
+memory-reel synology render growing-up-review/candidates.plan.json \
+  --ids S001 S004 S009 --title "Growing up" --audio ./upbeat.m4a \
+  --out growing-up-4k.mp4 --plan-out growing-up.plan.json
+```
+
+- Take the album IDs from `synology albums`. Give multiple IDs to search for siblings in one pass. You can also give multiple IDs when Photos split one child into separate albums at different ages. `--per-year 6` spreads up to six candidates across different days in each year. Omit it to review every candidate. Use `--after` or `--before` to narrow the date range.
+- A plan file (`*.plan.json`) lists photo IDs, paths, and dates. Use `--exclude-plan` to skip originals listed in an earlier plan. `--omit` checks folder and file names and the location text available from Photos. Open the sheets to verify people, locations and repeated frames before picking.
+- The sheets use dates from Photos. Those dates can reflect an import or backup. Rendering reads the chosen originals for their capture dates and times and sorts the shots again. A date taken from a file path or Synology’s timeline gets a `~` mark. Use `--append-plan` to add the approved shots to a previous plan. Use `--audio` to add a local music file.
+- Use a trusted DSM HTTPS certificate. For a private certificate authority, pass `--ca-file /path/to/ca.pem`. A script can supply the password with `--password-stdin` and a verification code on the next line with `--otp-stdin`. Each command signs out of DSM when it finishes. Previews, plans, and MP4 files are saved to your computer.
 
 ## Use your photos
 
@@ -32,7 +56,7 @@ memory-reel render memories.plan.json --out time-capsule.mp4
 - **Mounted NAS and local folders.** Give `index` one or more directories, including a share already connected in Finder or your file manager. Re-running it inspects changed photos and removes entries for files no longer present in a successfully scanned source. For a large Synology library, add `--synology-cache` to reuse existing previews when both a preview and a date in the path are available. Those entries use the path date until you re-index without that flag.
 - **Google Drive.** Index a folder synced by Google Drive for desktop. Alternatively, configure [rclone's Google Drive backend](https://rclone.org/drive/) with a read-only OAuth scope and run `memory-reel import-drive "gdrive:Family/Photos"`. That copies supported photos into a local cache. Subsequent imports skip unchanged files and retain previously downloaded files.
 - **Find a date or folder.** Run `sample --after 2024-01-01 --before 2024-12-31 --query "여행" --out trip.plan.json`. `--omit` excludes a folder or filename substring. Use it again to exclude another.
-- **Pick the exact shots.** Open the contact sheet with your agent. Use `sample --ids` with the photo IDs in the order you want them. Use `--cover ID` to choose the title-card image. Use `render --audio ./music.m4a` for a track you have permission to use.
+- **Pick the exact shots.** Open the contact sheet yourself or with an AI agent. Use `sample --ids` with the photo IDs in the order you want them. Use `--cover ID` to choose the title-card image. Use `render --audio ./music.m4a` for a track you have permission to use.
 
 - **Build an album you can retrieve again.** After reviewing the pictures, run `memory-reel tag "friends" FIRST_ID SECOND_ID` to save that selection locally. Later, `sample --tag "friends" --out friends.plan.json` recalls it. Repeat the tag command as you confirm photographs from more dates.
 
@@ -55,7 +79,7 @@ memory-reel render together.plan.json --out together.mp4
 
 Choose the face numbers from the annotated reference. Matching any selected face is the default. Use `--require 2` to look for both people in the same photo, or `--limit 0` for all results above the threshold. The shortlist includes similarity scores and provisional dates. Check the photos together, then `people pick` rereads their original metadata and orders the confirmed selection by capture time.
 
-The index stores local numerical face embeddings. It can reuse readable Synology previews with `--synology-cache`, or ingest a relative-path tar stream of previews with `--archive -` when the NAS serves them more efficiently. Identical, unchanged files skip the face models on the next run. Smaller faces, occlusion, age differences, and near-duplicates can affect results, so treat the scores as a shortlist for review. Keep the face index and its photo manifests on your own computer.
+The index stores local numerical face embeddings. Use `--synology-cache` to reuse Synology previews. Use `--archive -` to read a tar archive of previews from standard input. Archive paths should match the original photos’ paths relative to the source folder. Identical, unchanged files skip the face models on the next run. Smaller faces, occlusion, age differences, and near-duplicates can affect results, so treat the scores as a shortlist for review. Keep the face index and its photo manifests on your own computer.
 
 The detector is [YuNet (MIT)](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet), and the recognizer is [SFace (Apache 2.0)](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface). Both run through [OpenCV](https://docs.opencv.org/4.x/d0/dd4/tutorial_dnn_face.html).
 

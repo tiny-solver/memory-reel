@@ -1,11 +1,12 @@
 """Render a local storyboard with one FFmpeg process and no intermediate media."""
 
+from io import BytesIO
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageCms, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 
 def font(size, explicit=None):
@@ -30,7 +31,14 @@ def open_photo(path, maximum):
         image.draft("RGB", (maximum, maximum))
         photo = ImageOps.exif_transpose(image)
         photo.thumbnail((maximum, maximum), Image.Resampling.LANCZOS)
-        return photo.convert("RGB")
+        photo = photo.convert("RGB")
+        if maximum >= 3840 and (icc := image.info.get("icc_profile")):
+            try:
+                profile = ImageCms.ImageCmsProfile(BytesIO(icc))
+                photo = ImageCms.profileToProfile(photo, profile, ImageCms.createProfile("sRGB"), outputMode="RGB")
+            except (OSError, ImageCms.PyCMSError):
+                pass
+        return photo
 
 
 def contact_sheet(shots, output):
@@ -49,7 +57,9 @@ def contact_sheet(shots, output):
         photo = open_photo(shot["path"], cell_width)
         photo.thumbnail((cell_width - 14, cell_height - 33), Image.Resampling.LANCZOS)
         sheet.paste(photo, (x + (cell_width - photo.width) // 2, y + (cell_height - 29 - photo.height) // 2))
-        draw.text((x + 11, y + cell_height - 24), f'{i+1:02}  {shot["day"]}  {shot["id"][:6]}',
+        label = shot.get("review_code", f"{i+1:02}")
+        day = shot["day"] or "Date unknown"
+        draw.text((x + 11, y + cell_height - 24), f'{label}  {day}  {shot["id"][:6]}',
                   font=caption, fill="#f6ebe8")
     output.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(output)
@@ -86,10 +96,16 @@ class Slide:
                                 fill="#fcf2e8", anchor="lm", spacing=height // 65)
         else:
             day = shot["day"]
-            draw.text((width * .055, height * .37), day[:4], font=font(width // 17, font_path), fill="#fcf2e8")
-            suffix = "" if shot["date_source"] == "exif" else " ~"
-            draw.text((width * .057, height * .52), day[5:].replace("-", ".") + suffix,
+            draw.text((width * .055, height * .37), shot.get("display_year", day[:4]),
+                      font=font(width // 17, font_path), fill="#fcf2e8")
+            date_label = day[5:].replace("-", ".") if day else "Date unknown"
+            if day and shot["date_source"] != "exif":
+                date_label += " ~"
+            draw.text((width * .057, height * .52), shot.get("display_day", date_label),
                       font=font(width // 45, font_path), fill="#e8b790")
+            if capture_time := shot.get("capture_time"):
+                draw.text((width * .057, height * .59), capture_time,
+                          font=font(width // 62, font_path), fill="#ede2dd")
         left = round(width * .33 if is_cover else width * .27)
         area = (round(width * .94) - left, round(height * .84))
         contained = ImageOps.contain(photo, area, Image.Resampling.LANCZOS)
@@ -116,8 +132,8 @@ def render(plan, output, *, width=1280, seconds=2.6, audio=None, font_path=None,
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise ValueError("Install FFmpeg and make it available on PATH.")
-    if width < 320 or width > 1920 or width % 32:
-        raise ValueError("Width must be a multiple of 32 between 320 and 1920.")
+    if width < 320 or width > 3840 or width % 32:
+        raise ValueError("Width must be a multiple of 32 between 320 and 3840.")
     if not .75 <= seconds <= 15:
         raise ValueError("Seconds per photo must be between 0.75 and 15.")
     output = Path(output)
@@ -143,7 +159,12 @@ def render(plan, output, *, width=1280, seconds=2.6, audio=None, font_path=None,
                          "-map", "1:a", "-c:a", "aac", "-b:a", "160k", "-shortest"])
         else:
             args.append("-an")
-        args.extend(["-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+        if width >= 3840:
+            args.extend(["-vf", "scale=in_range=full:out_range=tv:out_color_matrix=bt709",
+                         "-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709",
+                         "-color_range", "tv", "-threads", "8"])
+        preset, crf = ("fast", "14") if width >= 3840 else ("veryfast", "19")
+        args.extend(["-c:v", "libx264", "-preset", preset, "-crf", crf, "-pix_fmt", "yuv420p",
                      "-map_metadata", "-1", "-movflags", "+faststart", str(temp)])
         encoder = subprocess.Popen(args, stdin=subprocess.PIPE)
         try:

@@ -112,6 +112,40 @@ def parser():
     pick.add_argument("--title", default="Memory Reel")
     pick.add_argument("--out", type=Path, required=True)
 
+    synology = commands.add_parser("synology", help="Find photos in Synology Photos people albums.")
+    synology_actions = synology.add_subparsers(dest="synology_command", required=True)
+    albums = synology_actions.add_parser("albums", help="List available people album IDs.")
+    candidates = synology_actions.add_parser("find", help="Make local preview sheets from selected albums.")
+    for command in (albums, candidates):
+        command.add_argument("--server", required=True, help="DSM origin, including its port if needed.")
+        command.add_argument("--user", required=True, help="The existing DSM account name.")
+        command.add_argument("--space", choices=("personal", "shared"), default="personal")
+        command.add_argument("--ca-file", type=Path, help="Trust this PEM CA certificate for DSM HTTPS.")
+        command.add_argument("--password-stdin", action="store_true", help="Read the DSM password from stdin.")
+        command.add_argument("--otp-stdin", action="store_true", help="Read the verification code after the password.")
+    candidates.add_argument("--album", action="append", type=positive, required=True, help="People album ID. Repeat for more.")
+    candidates.add_argument("--root", type=Path, required=True, help="Mounted Photos folder for this DSM space.")
+    candidates.add_argument("--out", type=Path, required=True, help="New folder for the candidate plan and preview sheets.")
+    candidates.add_argument("--after", type=iso_day)
+    candidates.add_argument("--before", type=iso_day)
+    candidates.add_argument("--omit", action="append", default=[], help="Exclude text in a path or Synology location.")
+    candidates.add_argument("--exclude-plan", type=Path, action="append", default=[],
+                            help="Exclude original photos present in a previous plan. Repeat for more.")
+    candidates.add_argument("--limit", type=int, default=0, help="Maximum candidates, or zero for all.")
+    candidates.add_argument("--per-year", type=positive, help="Spread up to this many candidates across dates in each year.")
+    candidates.add_argument("--workers", type=positive, default=6)
+    reviewed = synology_actions.add_parser("render", help="Make a 4K reel from explicitly approved candidate IDs.")
+    reviewed.add_argument("review", type=Path, help="The candidates.plan.json from synology find.")
+    reviewed.add_argument("--ids", nargs="+", required=True, help="Approved review codes such as S001 S002.")
+    reviewed.add_argument("--out", type=Path, required=True)
+    reviewed.add_argument("--append-plan", type=Path, help="Include the photos already approved in this storyboard.")
+    reviewed.add_argument("--plan-out", type=Path, help="Save the confirmed storyboard for a later edit.")
+    reviewed.add_argument("--title", help="Title for the opening card.")
+    reviewed.add_argument("--seconds", type=float, default=3)
+    reviewed.add_argument("--audio", type=Path, help="Optional local soundtrack.")
+    reviewed.add_argument("--font", type=Path)
+    reviewed.add_argument("--force", action="store_true")
+
     demo = commands.add_parser("demo", help="Generate original sample pictures and run the complete workflow.")
     demo.add_argument("folder", type=Path)
     return root
@@ -244,7 +278,58 @@ def run_people(args):
     return results
 
 
+def run_synology(args):
+    from . import synology
+
+    action = args.synology_command
+    if action == "render":
+        from .people import verify_selection
+
+        review = load_plan(args.review)
+        root = review.get("root")
+        if review.get("source") != "synology-photos" or not isinstance(root, str):
+            raise ValueError("Choose the candidate plan produced by synology find.")
+        root = Path(root).resolve(strict=True)
+        shots = review["shots"]
+        selected = {}
+        for identifier in dict.fromkeys(value.upper() for value in args.ids):
+            matches = [shot for shot in shots if shot.get("review_code") == identifier]
+            if len(matches) != 1:
+                raise ValueError(f"Candidate code is missing or ambiguous: {identifier}")
+            shot = matches[0]
+            original = Path(shot["path"]).resolve(strict=True)
+            if not original.is_file() or not original.is_relative_to(root):
+                raise ValueError(f"Candidate is outside the mounted photo folder: {identifier}")
+            selected[shot["id"]] = shot
+        base = load_plan(args.append_plan) if args.append_plan else {}
+        all_shots = {shot["id"]: shot for shot in base.get("shots", [])}
+        all_shots.update(selected)
+        if len(all_shots) > 200:
+            raise ValueError("A storyboard supports up to 200 pictures.")
+        plan = {"version": 1, "title": args.title or base.get("title", "Memory Reel"), "cover": base.get("cover"),
+                "shots": verify_selection(list(all_shots.values()), list(all_shots))}
+        if args.plan_out and (args.plan_out.exists() or args.plan_out.resolve() == args.out.resolve()):
+            raise FileExistsError("Choose a new confirmed plan path distinct from the video.")
+        result = render(plan, args.out, width=3840, seconds=args.seconds, audio=args.audio,
+                        font_path=args.font, force=args.force)
+        if args.plan_out:
+            save_plan(args.plan_out, plan)
+            result["plan"] = str(args.plan_out)
+        return result
+    if args.otp_stdin and not args.password_stdin:
+        raise ValueError("--otp-stdin requires --password-stdin.")
+    with synology.connected(args) as client:
+        if action == "albums":
+            return client.albums()
+        exclude = [shot for path in args.exclude_plan for shot in load_plan(path)["shots"]]
+        return synology.make_review(client, albums=args.album, root=args.root, output=args.out, exclude=exclude,
+                                    after=args.after, before=args.before, omit=args.omit,
+                                    limit=args.limit, per_year=args.per_year, workers=args.workers)
+
+
 def run(args):
+    if args.command == "synology":
+        return run_synology(args)
     if args.command == "people":
         return run_people(args)
     if args.command == "demo":
