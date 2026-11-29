@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!deploy/
+!deploy/build_demo.py
+!deploy/demo.js
+!deploy/nginx.conf
+!notices.json
+!src/
+!src/memory_reel/
+!src/memory_reel/web/
+!src/memory_reel/web/index.html
+!src/memory_reel/web/style.css
+!src/memory_reel/web/app.js
+!src/memory_reel/web/demo/
+!src/memory_reel/web/demo/manifest.json
+!src/memory_reel/web/demo/0[1-9].jpg
