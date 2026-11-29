@@ -61,7 +61,8 @@
     const title = settings.title.trim().slice(0, 55) || "우리의 앨범";
     const seconds = Number(settings.seconds);
     if (!Number.isFinite(seconds) || seconds < 1.5 || seconds > 8) throw new Error("사진당 시간을 확인해 주세요.");
-    const mimeType = ["video/mp4", "video/webm;codecs=vp8", "video/webm"].find((type) => MediaRecorder.isTypeSupported(type));
+    const mimeType = ["video/mp4;codecs=avc1.42001f", "video/mp4", "video/webm;codecs=vp8", "video/webm"]
+      .find((type) => MediaRecorder.isTypeSupported(type));
     if (!mimeType) throw new Error("현재 브라우저에 영상 저장 형식이 없습니다.");
     draw(context, photos[0], shots[0], title, true);
     const stream = canvas.captureStream(24);
@@ -84,6 +85,8 @@
       const duration = coverTime + seconds * shots.length;
       const started = performance.now();
       recorder.start();
+      draw(context, photos[0], shots[0], title, true);
+      stream.getVideoTracks()[0].requestFrame?.();
       const tick = (now) => {
         if (recorder.state !== "recording") return;
         const elapsed = (now - started) / 1000;

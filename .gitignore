@@ -26,4 +26,4 @@ dist/
 
 !src/memory_reel/web/demo/*.jpg
 
-env/*.secrets.env
+!src/memory_reel/web/demo/sample.mp4

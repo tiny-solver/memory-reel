@@ -43,7 +43,10 @@
           <div class="hero-content">
             <h1>흩어진 사진을<br>한 편의 앨범으로.</h1>
             <p>사람과 날짜로 사진을 찾고,<br>고른 순간을 촬영순으로 이어 보세요.</p>
-            <button id="show-draft" class="button primary">앨범 초안 보기 <span aria-hidden="true">↘</span></button>
+            <div class="hero-actions">
+              <button id="watch-sample" class="button primary" hidden>▶ 10초 샘플 보기</button>
+              <button id="show-draft" class="button hero-secondary">앨범 초안 보기 <span aria-hidden="true">↘</span></button>
+            </div>
           </div>
           <span class="hero-caption" id="hero-caption">샘플 사진</span>
         </section>
@@ -84,13 +87,22 @@
           <label class="field audio-field" id="audio-field" hidden>음악 파일 경로<input id="audio-path" placeholder="/경로/음악.mp3"></label>
           <button class="button primary render" id="render" disabled><span class="play-mark" aria-hidden="true">▶</span> 앨범 영상 만들기</button>
           <p class="draft-feedback" id="render-status" role="status"></p>
-          <div id="render-result" hidden><video id="video" controls playsinline preload="metadata" aria-label="만들어진 앨범 영상"></video><a class="button line download" id="download">MP4 내려받기</a></div>
+          <div id="render-result" hidden>
+            <video id="video" controls playsinline preload="auto" aria-label="만들어진 앨범 영상"></video>
+            <div class="video-actions"><button class="button line" id="play-video">▶ 재생</button><a class="button line download" id="download">MP4 내려받기</a></div>
+          </div>
           <button class="text-button tag-toggle" id="tag-button" hidden>선택한 사진에 태그 붙이기</button>
         </div>
       </aside>
     </main>
   </div>
 
+  <dialog id="sample-dialog" class="dialog sample-dialog" aria-labelledby="sample-title">
+    <div class="dialog-heading"><h2 id="sample-title">우리 가족의 사계절</h2><button type="button" class="close" data-close aria-label="샘플 영상 닫기">×</button></div>
+    <video id="sample-video" controls playsinline preload="none" data-src="./sample.mp4" aria-label="10초 샘플 앨범"></video>
+    <div class="video-actions"><a id="sample-download" class="button line" href="./sample.mp4" download="memory-reel-sample.mp4">MP4 내려받기</a></div>
+    <p id="sample-status" role="status"></p>
+  </dialog>
   <dialog id="connection-dialog" class="dialog">
     <form id="connection-form">
       <div class="dialog-heading"><h2>사진 폴더 연결</h2><button type="button" class="close" data-close aria-label="닫기">×</button></div>
