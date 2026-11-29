@@ -106,3 +106,33 @@ See [agent instructions](AGENTS.md) for the commands, review step, and how to wo
 The tool processes photos on the computer. The index is local and source images are read-only. Plans and sheets can contain private locations or images, so keep them out of published examples. An AI agent's own data handling depends on how you run that agent.
 
 MIT licensed. Made by **[TinySolver (타이니솔버)](https://github.com/tiny-solver)**.
+
+## Local studio
+
+Make a photo reel from a browser on your computer. Run `memory-reel studio` and
+open `http://127.0.0.1:8765`. The sample library includes nine generated photos
+of a fictional family and a draft you can render. Install FFmpeg before you
+create an MP4.
+
+Use **폴더 연결** to read a mounted NAS directory, a synced Drive folder, or a
+local photo folder. The studio records the photo list in the same SQLite
+catalog used by the CLI. Select **변경된 사진 확인** to refresh that list when
+photos change. Browse by year or by tags you add to selected photos.
+
+Add photos to a draft with the **+** buttons. **앨범 영상 만들기** reads the
+originals and places the shots in capture order. Choose up to 4K and enter a
+local music file path to add a soundtrack. MP4s are saved in `studio-reels`
+next to the catalog database.
+
+For face search, install the `.[people]` dependency group and run
+`memory-reel people setup`. Turn on **인물 검색 인덱스도 만들기** when you add a
+folder. You can also pass `--people-db /path/to/faces.sqlite3` to reuse an index
+built with `memory-reel people index`. Open a photo and choose **이 사진으로
+인물 검색**. Add up to three reference faces of the same person, search, then
+review the photos before adding any to the draft.
+
+For non-commercial research, the optional `.[research]` dependency group
+supports a second model combination. Start the studio with
+`--research-models ~/.insightface/models/buffalo_l` and your existing model
+files. SCRFD locates faces and ArcFace compares them. This mode keeps its
+face index separate. [InsightFace model terms](https://github.com/deepinsight/insightface/blob/master/model_zoo/README.md).
