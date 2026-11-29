@@ -23,7 +23,7 @@
     <div class="sidebar-sources">
       <div class="sidebar-heading"><span>연결한 폴더</span><button type="button" class="small-add" data-connect aria-label="사진 폴더 추가">+</button></div>
       <div id="sources" class="source-list"></div>
-      <button id="refresh" type="button" class="side-refresh" hidden>↻ 변경된 사진 확인</button>
+      <button id="refresh" type="button" class="side-refresh" hidden>↻ 변경된 자료 확인</button>
     </div>
     <div class="local"><span aria-hidden="true"></span><div>이 컴퓨터에서 작업 중<small>원본 사진은 연결한 폴더에 있어요.</small></div></div>
   </aside>
@@ -32,7 +32,7 @@
       <div class="where"><span class="where-icon" aria-hidden="true">▧</span><span id="location">샘플 보관함</span></div>
       <form id="search-form" class="search" role="search">
         <span class="magnifier" aria-hidden="true"></span>
-        <input type="search" id="search" aria-label="사진 검색" placeholder="사진 이름이나 폴더 검색" maxlength="180">
+        <input type="search" id="search" aria-label="보관함 검색" placeholder="사진·동영상 이름이나 폴더 검색" maxlength="180">
       </form>
       <button class="button line top-connect" data-connect><span aria-hidden="true">+</span> 폴더 연결</button>
     </header>
@@ -55,13 +55,17 @@
             <div><h2 id="library-title">사진 보관함</h2><p id="photo-count" class="quiet" aria-live="polite">보관함을 읽는 중…</p></div>
             <label class="sort"><span class="sr-only">사진 정렬</span><select id="sort"><option value="newest">최신 촬영순</option><option value="oldest">오래된 순</option></select></label>
           </div>
+          <div id="timeline-controls" class="timeline-controls" hidden>
+            <label>자료 종류<select id="media"><option value="all">전체</option><option value="photo">사진</option><option value="video">동영상</option></select></label>
+            <label id="timeline-person-field" hidden>나이 기준 인물<select id="timeline-person"></select></label>
+          </div>
           <div class="filters">
             <div class="people" id="people" aria-label="인물과 태그"></div>
             <label class="year"><span class="sr-only">연도</span><select id="year"><option value="">모든 연도</option></select></label>
           </div>
           <div id="face-context" class="face-context" hidden><span id="face-label"></span><div><button class="text-button" id="run-face">후보 찾기</button><button class="text-button" id="clear-face">닫기</button></div></div>
-          <div id="photo-grid" class="photo-grid" aria-label="사진 목록"></div>
-          <button id="more" class="button line more" hidden>사진 더 보기</button>
+          <div id="photo-grid" class="photo-grid" aria-label="촬영 타임라인"></div>
+          <button id="more" class="button line more" hidden>더 보기</button>
         </section>
       </div>
       <aside id="draft" class="draft" aria-labelledby="draft-heading">
@@ -109,6 +113,7 @@
       <p>Mac에 마운트한 NAS나 Google Drive 동기화 폴더의 경로를 입력하세요.</p>
       <label class="field">폴더 경로<input id="directory" required placeholder="/Volumes/home/Photos" autocomplete="off"></label>
       <label class="check"><input type="checkbox" id="syno-cache"> Synology 썸네일을 이용해 첫 목록 만들기</label>
+      <label class="check"><input type="checkbox" id="video-index" checked> 동영상도 검색할 수 있게 등록</label>
       <label class="check" id="face-option" hidden><input type="checkbox" id="face-index"> <span id="face-option-label"></span></label>
       <p id="connect-status" role="status"></p>
       <button type="submit" class="button primary" id="connect-submit">사진 목록 만들기</button>
@@ -122,6 +127,11 @@
       <button id="detect" class="button line" hidden>이 사진으로 인물 검색</button>
     </div>
     <p id="photo-status" role="status"></p>
+  </dialog>
+  <dialog id="recording-dialog" class="dialog recording-dialog" aria-labelledby="recording-title">
+    <div class="dialog-heading"><div><h2 id="recording-title"></h2><p class="quiet" id="recording-date"></p></div><button type="button" class="close" data-close aria-label="닫기">×</button></div>
+    <video id="recording-player" controls playsinline preload="metadata" aria-label="동영상"></video>
+    <p class="quiet" id="recording-status" role="status"></p>
   </dialog>
   <dialog id="tag-dialog" class="dialog">
     <form id="tag-form">

@@ -39,6 +39,18 @@ CREATE TABLE IF NOT EXISTS photos (
     UNIQUE(root, rel)
 );
 CREATE INDEX IF NOT EXISTS photos_day ON photos(day);
+CREATE TABLE IF NOT EXISTS videos (
+    id TEXT PRIMARY KEY,
+    root TEXT NOT NULL,
+    rel TEXT NOT NULL,
+    label TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    mtime INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    date_source TEXT NOT NULL,
+    UNIQUE(root, rel)
+);
+CREATE INDEX IF NOT EXISTS videos_day ON videos(day);
 CREATE TABLE IF NOT EXISTS source_options (
     root TEXT PRIMARY KEY,
     synology_cache INTEGER NOT NULL
@@ -82,7 +94,7 @@ def normalize(text):
     return unicodedata.normalize("NFC", text).casefold()
 
 
-def files(root, ignore=None):
+def files(root, ignore=None, extensions=EXTENSIONS):
     pending = [root]
     while pending:
         folder = pending.pop()
@@ -95,7 +107,7 @@ def files(root, ignore=None):
             if entry.is_dir(follow_symlinks=False):
                 if path != ignore:
                     pending.append(path)
-            elif path.suffix.lower() in EXTENSIONS:
+            elif path.suffix.lower() in extensions:
                 metadata = entry.stat(follow_symlinks=False)
                 if stat.S_ISREG(metadata.st_mode):
                     yield File(root, path.relative_to(root), metadata.st_size, metadata.st_mtime_ns)
@@ -104,7 +116,7 @@ def files(root, ignore=None):
 def camera_time(image):
     exif = image.getexif()
     sub = exif.get_ifd(EXIF_SUB_IFD)
-    for value in (sub.get(36867), exif.get(36867), sub.get(36868), exif.get(306)):
+    for value in (sub.get(36867), exif.get(36867), sub.get(36868), exif.get(36868), exif.get(306)):
         if not isinstance(value, str):
             continue
         try:

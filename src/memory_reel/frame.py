@@ -15,10 +15,10 @@ from urllib.parse import urlsplit
 from .catalog import EXTENSIONS
 from .render import open_photo
 from .frame_notes import SceneNotes, default_path, scene_key
+from .videos import TYPES as VIDEOS
 from .web_media import send_media
 
 WEB = Path(__file__).with_name("web")
-VIDEOS = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm"}
 MUSIC = {".mp3": "audio/mpeg", ".m4a": "audio/mp4"}
 ASSETS = {"/": ("frame.html", "text/html"), "/frame.js": ("frame.js", "text/javascript"),
           "/frame.css": ("frame.css", "text/css")}

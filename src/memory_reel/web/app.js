@@ -20,6 +20,37 @@ const picture = (url, alt = "") => {
 };
 const count = (n) => new Intl.NumberFormat("ko-KR").format(n);
 const date = (value) => value ? value.replaceAll("-", ".") : "촬영일 미상";
+const dateSource = {
+  exif: "사진에 기록된 촬영일", "video-metadata": "동영상에 기록된 촬영일",
+  path: "파일명 또는 폴더의 날짜", mtime: "파일 수정일", demo: "샘플 촬영일",
+};
+const timelinePerson = () => (state.desk.timelinePeople || [])[$("timeline-person").value];
+function ageAt(day, source) {
+  const person = timelinePerson();
+  if (!person || !day || source === "mtime") return "";
+  const [year, month, dayOfMonth] = day.split("-").map(Number);
+  const [birthYear, birthMonth, birthDay] = person.birth.split("-").map(Number);
+  if (year < birthYear) return "";
+  if (!birthMonth) {
+    const maximum = year - birthYear;
+    if (!maximum) return "출생연도";
+    return month === 12 && dayOfMonth === 31 ? `만 ${maximum}세` : `만 ${maximum - 1}~${maximum}세`;
+  }
+  if (day < person.birth) return "";
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const months = (year - birthYear) * 12 + month - birthMonth
+    - Number(dayOfMonth < Math.min(birthDay, daysInMonth));
+  const age = months >= 12 ? `만 ${Math.floor(months / 12)}세` : "생후";
+  const remainder = months % 12;
+  if (months >= 12) return age + (remainder ? ` ${remainder}개월` : "");
+  if (remainder) return age + ` ${remainder}개월`;
+  const days = Math.round((Date.parse(day) - Date.parse(person.birth)) / 86400000);
+  return age + ` ${days}일`;
+}
+function ageLabel(item) {
+  const age = ageAt(item.day, item.dateSource);
+  return age && (item.dateSource === "path" ? age + " 추정" : age);
+}
 const visible = (id, show) => { $(id).hidden = !show; };
 const demo = window.MemoryReelDemo;
 const draftsKey = demo ? "memory-reel.public-demo.drafts.1" : "memory-reel.studio.drafts.1";
@@ -95,6 +126,18 @@ function renderFilters() {
   const years = state.space === "demo" ? state.desk.demoYears : state.desk.years;
   year.replaceChildren(new Option("모든 연도", ""), ...years.map((y) => new Option(y + "년", y)));
   if (years.includes(current)) year.value = current;
+  const library = state.space === "library" && !demo;
+  const people = state.desk.timelinePeople || [];
+  const selector = $("timeline-person");
+  const previousPerson = selector.value;
+  selector.replaceChildren(new Option("표시 안 함", ""), ...people.map((person, index) => new Option(person.name, index)));
+  if (previousPerson !== "") selector.value = previousPerson;
+  else if (people.length && !selector.dataset.initialized) {
+    selector.value = "0";
+    selector.dataset.initialized = "true";
+  }
+  visible("timeline-controls", library);
+  visible("timeline-person-field", people.length > 0);
 }
 
 function changeSpace(space, source = "") {
@@ -105,6 +148,8 @@ function changeSpace(space, source = "") {
   state.references = [];
   $("search").value = "";
   $("year").value = "";
+  $("media").value = "all";
+  $("library-title").textContent = space === "library" ? "촬영 타임라인" : "사진 보관함";
   $("location").textContent = demo ? "공개 체험" : source ? source.split(/[\\/]/).filter(Boolean).at(-1) : space === "demo" ? "샘플 보관함" : "내 보관함";
   for (const id of ["demo", "library"]) {
     $("nav-" + id).classList.toggle("active", id === space);
@@ -130,6 +175,7 @@ async function refreshPhotos(more = false) {
     const params = new URLSearchParams({ space: state.space, source: state.source,
       q: $("search").value.trim(), tag: state.tag, year: $("year").value,
       sort: $("sort").value, offset: String(offset) });
+    if (state.space === "library") params.set("media", $("media").value);
     let data;
     if (state.faces) {
       let photos = state.faces.items.filter((p) => (!params.get("year") || p.day.startsWith(params.get("year")))
@@ -152,7 +198,11 @@ async function refreshPhotos(more = false) {
 
 function renderPhotos() {
   const grid = $("photo-grid");
-  $("photo-count").textContent = (state.faces ? "인물 후보 " : state.space === "demo" ? "샘플 사진 " : "사진 ") + count(state.total) + "장";
+  const timeline = state.space === "library";
+  const kind = $("media").value;
+  const countLabel = state.faces ? "인물 후보 " : !timeline ? "샘플 사진 " :
+    kind === "photo" ? "사진 " : kind === "video" ? "동영상 " : "사진·동영상 ";
+  $("photo-count").textContent = countLabel + count(state.total) + (kind === "video" || timeline && kind === "all" && !state.faces ? "개" : "장");
   visible("face-context", state.references.length > 0);
   visible("run-face", !state.faces);
   $("face-label").textContent = state.faces ? "기준 얼굴과 비슷한 사진 후보" :
@@ -165,29 +215,61 @@ function renderPhotos() {
       empty.append(node("p", null, "폴더를 연결하면 여기에 사진이 모입니다."),
         button("사진 폴더 연결", "button line", openConnection));
     } else {
-      empty.textContent = "조건에 맞는 사진이 없습니다. 검색어나 필터를 바꿔보세요.";
+      empty.textContent = "조건에 맞는 자료가 없습니다. 검색어나 필터를 바꿔보세요.";
     }
     grid.append(empty);
   }
   const active = new Set(draft().photos.map((photo) => photo.id));
+  let previousDay;
   for (const photo of state.photos) {
+    if (timeline && photo.day !== previousDay) {
+      grid.append(node("h3", "timeline-day", date(photo.day)));
+      previousDay = photo.day;
+    }
+    const isVideo = photo.kind === "video";
     const card = node("figure", "card");
     const media = node("div", "card-media");
-    const show = button("", "card-open", () => showPhoto(photo));
+    const show = button("", "card-open", () => isVideo ? showRecording(photo) : showPhoto(photo));
     show.setAttribute("aria-label", photo.title + " 자세히 보기");
     show.append(picture(photo.thumbnail));
-    const add = button(active.has(photo.id) ? "✓" : "+", "card-select", () => togglePhoto(photo));
-    add.dataset.photoId = photo.id;
-    add.setAttribute("aria-label", photo.title + " 앨범 선택");
-    add.setAttribute("aria-pressed", String(active.has(photo.id)));
-    media.append(show, add);
+    media.append(show);
+    if (isVideo) {
+      const badge = node("span", "video-badge", "▶ 동영상");
+      badge.setAttribute("aria-hidden", "true");
+      media.append(badge);
+    } else {
+      const add = button(active.has(photo.id) ? "✓" : "+", "card-select", () => togglePhoto(photo));
+      add.dataset.photoId = photo.id;
+      add.setAttribute("aria-label", photo.title + " 앨범 선택");
+      add.setAttribute("aria-pressed", String(active.has(photo.id)));
+      media.append(add);
+    }
     const caption = node("figcaption");
     const time = node("time", "card-date", date(photo.day));
     time.dateTime = photo.day;
-    caption.append(node("p", "card-title", photo.title), time);
+    caption.append(node("p", "card-title", photo.title));
+    if (!timeline) caption.append(time);
+    else {
+      const label = ageLabel(photo);
+      if (label) {
+        const age = node("p", "card-age", label);
+        age.title = dateSource[photo.dateSource] || "";
+        caption.append(age);
+      } else if (photo.dateSource === "mtime") caption.append(node("p", "card-date", "촬영일 미상 · 파일 수정일"));
+    }
     card.append(media, caption);
     grid.append(card);
   }
+}
+
+function showRecording(item) {
+  const player = $("recording-player");
+  $("recording-title").textContent = item.title;
+  $("recording-date").textContent = [date(item.day), dateSource[item.dateSource], ageLabel(item)].filter(Boolean).join(" · ");
+  $("recording-status").textContent = "";
+  player.poster = item.thumbnail;
+  player.src = item.stream;
+  $("recording-dialog").showModal();
 }
 
 function renderSelection() {
@@ -255,21 +337,26 @@ function openConnection() {
   $("connection-dialog").showModal();
 }
 
-async function indexSources(paths, cached, faces) {
+async function indexSources(paths, cached, faces, videos = false) {
   if (state.index) return;
   state.index = true;
   $("connect-submit").disabled = true;
   $("refresh").disabled = true;
-  $("connect-status").textContent = "폴더의 사진을 읽고 있습니다…";
-  if (!$("connection-dialog").open) notify("폴더에서 새로 추가되거나 바뀐 사진을 확인하고 있습니다.");
+  $("connect-status").textContent = videos ? "사진과 동영상을 읽고 있습니다…" : "사진을 읽고 있습니다…";
+  if (!$("connection-dialog").open) notify("추가되거나 변경된 자료를 확인하고 있습니다.");
   try {
-    const out = await read("/api/index", { paths, cached, faces });
+    const out = await read("/api/index", { paths, cached, faces, videos });
     state.desk = await read("/api/workspace");
     $("connection-dialog").close();
     changeSpace("library");
     const added = out.sources.reduce((sum, source) => sum + source.indexed, 0);
     const unreadable = out.sources.reduce((sum, source) => sum + source.unreadable, 0);
-    notify(out.faceError || ("추가·변경 " + count(added) + "장 처리" + (unreadable ? " · 읽지 못한 사진 " + count(unreadable) + "장" : "")));
+    const recordings = out.sources.reduce((sum, source) => sum + (source.videos?.indexed || 0), 0);
+    const unreadableVideos = out.sources.reduce((sum, source) => sum + (source.videos?.unreadable || 0), 0);
+    const result = ["사진 " + count(added) + "장 반영"];
+    if (videos) result.push("동영상 " + count(recordings) + "개 반영");
+    if (unreadable + unreadableVideos) result.push("읽지 못한 자료 " + count(unreadable + unreadableVideos) + "개");
+    notify(out.faceError || result.join(" · "));
   } catch (error) {
     if ($("connection-dialog").open) $("connect-status").textContent = error.message;
     else notify(error.message);
@@ -283,7 +370,7 @@ async function indexSources(paths, cached, faces) {
 function showPhoto(photo) {
   state.detail = photo;
   $("photo-title").textContent = photo.title;
-  $("photo-date").textContent = [date(photo.day), ...photo.tags].join(" · ");
+  $("photo-date").textContent = [date(photo.day), dateSource[photo.dateSource], ageLabel(photo), ...photo.tags].filter(Boolean).join(" · ");
   $("large-photo").src = photo.thumbnail + "?full=1";
   $("large-photo").alt = photo.title;
   $("face-boxes").replaceChildren();
@@ -426,6 +513,14 @@ $("nav-reel").addEventListener("click", showDraft);
 $("show-draft").addEventListener("click", showDraft);
 $("sort").addEventListener("change", () => refreshPhotos());
 $("year").addEventListener("change", () => refreshPhotos());
+$("media").addEventListener("change", () => {
+  state.faces = null;
+  state.references = [];
+  state.tag = "";
+  renderFilters();
+  refreshPhotos();
+});
+$("timeline-person").addEventListener("change", renderPhotos);
 $("more").addEventListener("click", () => refreshPhotos(true));
 $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);
@@ -452,14 +547,23 @@ $("audio-toggle").addEventListener("click", () => {
 });
 $("connection-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  indexSources([$("directory").value.trim()], $("syno-cache").checked, !$("face-option").hidden && $("face-index").checked);
+  indexSources([$("directory").value.trim()], $("syno-cache").checked, !$("face-option").hidden && $("face-index").checked, $("video-index").checked);
 });
-$("refresh").addEventListener("click", () => indexSources(state.desk.sources.map((x) => x.path), null, state.desk.faceSearch ? "existing" : false));
+$("refresh").addEventListener("click", () => indexSources(state.desk.sources.map((x) => x.path), null, state.desk.faceSearch ? "existing" : false, true));
 $("photo-pick").addEventListener("click", () => { if (state.detail) togglePhoto(state.detail); });
 $("detect").addEventListener("click", faceBoxes);
 $("render").addEventListener("click", makeVideo);
 $("watch-sample").addEventListener("click", () => openSample());
 $("play-video").addEventListener("click", () => playVideo($("video"), $("render-status")));
+$("recording-dialog").addEventListener("close", () => {
+  const player = $("recording-player");
+  player.pause();
+  player.removeAttribute("src");
+  player.load();
+});
+$("recording-player").addEventListener("error", () => {
+  $("recording-status").textContent = "이 브라우저에서 동영상을 재생할 수 없습니다.";
+});
 $("sample-dialog").addEventListener("close", () => $("sample-video").pause());
 for (const [player, status] of [["sample-video", "sample-status"], ["video", "render-status"]]) {
   $(player).addEventListener("error", () => {
