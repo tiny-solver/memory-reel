@@ -348,11 +348,14 @@ def verify_selection(shots, ids):
         path = Path(shot["path"])
         with Image.open(path) as image:
             captured = catalog.camera_time(image)
-        if captured:
+        if captured and "display_day" not in shot:
             shot["day"], shot["date_source"] = captured.date().isoformat(), "exif"
-        time = captured.isoformat() if captured else f'{shot["day"]}T00:00:00'
-        selected.append((time, shot["path"], shot))
-    return [shot for _, _, shot in sorted(selected, key=lambda entry: entry[:2])]
+            shot["capture_time"] = captured.strftime("%H:%M:%S")
+            time = captured.isoformat()
+        else:
+            time = shot.get("synology_time") or f'{shot["day"]}T00:00:00'
+        selected.append((not shot["day"], time, shot["path"], shot))
+    return [shot for _, _, _, shot in sorted(selected, key=lambda entry: entry[:3])]
 
 
 def search(conn, profiles, *, minimum, limit, omit=(), require=1):
