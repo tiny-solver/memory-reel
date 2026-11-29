@@ -213,15 +213,23 @@ class Studio:
         if source:
             clauses.append("root=?")
             params.append(source)
-        if text:
-            clauses.append("""(
-                instr(label, ?) > 0
-                OR id IN (SELECT photo_id FROM tags WHERE instr(name, ?) > 0
-                          UNION SELECT video_id FROM video_tags WHERE instr(name, ?) > 0)
-            )""")
-            params.extend([text] * 3)
-        where = " WHERE " + " AND ".join(clauses) if clauses else ""
         with closing(catalog.open_catalog(self.db)) as conn:
+            if text:
+                exact_tag = conn.execute("""
+                    SELECT 1 FROM tags WHERE name=?
+                    UNION ALL SELECT 1 FROM video_tags WHERE name=? LIMIT 1
+                """, (text, text)).fetchone()
+                if exact_tag:
+                    clauses.append("id IN (SELECT photo_id FROM tags WHERE name=? UNION SELECT video_id FROM video_tags WHERE name=?)")
+                    params.extend((text, text))
+                else:
+                    clauses.append("""(
+                        instr(label, ?) > 0
+                        OR id IN (SELECT photo_id FROM tags WHERE instr(name, ?) > 0
+                                  UNION SELECT video_id FROM video_tags WHERE instr(name, ?) > 0)
+                    )""")
+                    params.extend([text] * 3)
+            where = " WHERE " + " AND ".join(clauses) if clauses else ""
             total = conn.execute(f"SELECT count(*) FROM ({media}) AS media{where}", params).fetchone()[0]
             rows = conn.execute(
                 f"SELECT id,rel,day,date_source,kind FROM ({media}) AS media{where} ORDER BY day {order},id {order} LIMIT ? OFFSET ?",
