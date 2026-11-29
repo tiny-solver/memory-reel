@@ -26,15 +26,31 @@
     <div id="stage" aria-label="앨범 사진과 영상" hidden>
       <video id="player" playsinline preload="metadata" aria-label="앨범 영상"></video>
       <div id="picture"></div>
+      <progress id="scene-progress" max="1" value="0" aria-hidden="true"></progress>
+      <aside id="scene-caption" class="scene-caption" aria-label="이 장면의 기록" hidden>
+        <strong id="caption-place" hidden></strong><p id="caption-story" hidden></p>
+      </aside>
     </div>
     <div id="controls" class="controls" hidden>
       <button id="previous" aria-label="이전">‹</button>
       <button id="toggle">일시 정지</button>
       <button id="next" aria-label="다음">›</button>
+      <button id="record" type="button" hidden>기록 남기기</button>
       <button id="sound" aria-pressed="false">소리 켜기</button>
       <button id="fullscreen" hidden>전체 화면</button>
       <output id="position" aria-label="현재 항목"></output>
     </div>
+    <dialog id="note-dialog" aria-labelledby="note-title">
+      <form id="note-form">
+        <h2 id="note-title">이 장면의 기록</h2>
+        <label for="note-place">장소</label>
+        <input id="note-place" type="text" maxlength="120" autocomplete="off" placeholder="어디였나요?">
+        <label for="note-story">사연</label>
+        <textarea id="note-story" rows="4" maxlength="1200" placeholder="이날의 이야기를 남겨 보세요."></textarea>
+        <p id="note-status" role="status"></p>
+        <div class="note-actions"><button id="note-cancel" type="button">돌아가기</button><button id="note-save" type="submit">기록 저장</button></div>
+      </form>
+    </dialog>
     <div id="status" class="status" hidden>
       <span id="status-text" role="status"></span>
       <button id="retry-play" type="button" hidden>재생하기</button>
