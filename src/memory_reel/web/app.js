@@ -349,13 +349,31 @@ async function searchFaces() {
   finally { control.disabled = false; control.textContent = "후보 찾기"; }
 }
 
+function playVideo(player, status) {
+  player.play().catch((error) => {
+    if (error.name !== "AbortError") status.textContent = "영상을 재생할 수 없습니다. MP4를 내려받아 열어 보세요.";
+  });
+}
+
+function openSample(autoplay = true) {
+  const player = $("sample-video");
+  const dialog = $("sample-dialog");
+  if (!player.hasAttribute("src")) player.src = player.dataset.src;
+  $("sample-status").textContent = "";
+  dialog.showModal();
+  if (autoplay) playVideo(player, $("sample-status"));
+}
+
 function showVideo(output) {
   if (!output || !(demo ? output.url.startsWith("blob:") : /^\/api\/video\/[a-f0-9]{24}$/.test(output.url))) {
     visible("render-result", false);
     $("video").removeAttribute("src");
     return;
   }
-  $("video").src = output.url;
+  const player = $("video");
+  if (player.getAttribute("src") !== output.url) player.src = output.url;
+  if (output.poster) player.poster = output.poster;
+  else player.removeAttribute("poster");
   const download = $("download");
   download.href = demo ? output.url : output.url + "?download=1";
   if (demo) {
@@ -368,6 +386,7 @@ function showVideo(output) {
 
 async function makeVideo() {
   const current = draft();
+  const poster = $("poster").getAttribute("src");
   state.rendering = true;
   visible("render-result", false);
   $("render-status").textContent = demo ? "이 브라우저에서 샘플 영상을 만드는 중…" : "선택한 원본 사진으로 영상을 만드는 중…";
@@ -382,13 +401,15 @@ async function makeVideo() {
       const job = await read("/api/job/" + id);
       if (job.state === "error") throw new Error(job.error);
       if (job.state === "done") {
-        const output = { url: job.url, photos: job.photos, duration: job.duration, extension: job.extension };
+        const output = { url: job.url, photos: job.photos, duration: job.duration, extension: job.extension, poster };
         if (!demo) {
           current.output = output;
           save();
         }
-        if (current === draft()) showVideo(output);
-        else notify("앨범 영상이 완성됐습니다.");
+        if (current === draft()) {
+          showVideo(output);
+          $("render-result").scrollIntoView({ block: "nearest" });
+        } else notify("앨범 영상이 완성됐습니다.");
         break;
       }
       await new Promise((resolve) => setTimeout(resolve, 850));
@@ -437,6 +458,14 @@ $("refresh").addEventListener("click", () => indexSources(state.desk.sources.map
 $("photo-pick").addEventListener("click", () => { if (state.detail) togglePhoto(state.detail); });
 $("detect").addEventListener("click", faceBoxes);
 $("render").addEventListener("click", makeVideo);
+$("watch-sample").addEventListener("click", () => openSample());
+$("play-video").addEventListener("click", () => playVideo($("video"), $("render-status")));
+$("sample-dialog").addEventListener("close", () => $("sample-video").pause());
+for (const [player, status] of [["sample-video", "sample-status"], ["video", "render-status"]]) {
+  $(player).addEventListener("error", () => {
+    if ($(player).hasAttribute("src")) $(status).textContent = "영상을 불러오지 못했습니다. MP4를 내려받아 열어 보세요.";
+  });
+}
 $("tag-button").addEventListener("click", () => { $("tag-status").textContent = ""; $("tag-dialog").showModal(); });
 $("tag-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -461,6 +490,9 @@ async function start() {
       const sample = await read("/api/photos?space=demo");
       $("hero-photo").src = sample.items[0].thumbnail + "?full=1";
       visible("hero-photo", true);
+      visible("watch-sample", true);
+      $("sample-video").poster = sample.items[7].thumbnail + "?full=1";
+      if (location.hash === "#sample") openSample(false);
       if (!drafts.demo) {
         drafts.demo = initialDraft("우리 가족의 사계절");
         drafts.demo.photos = [sample.items[7], sample.items[5], sample.items[0]]

@@ -4,7 +4,7 @@
 
 Memory Reel finds photos on a NAS, in folders on your computer, or in Google Drive. Use Synology Photos people albums to find pictures of your children across different years.
 
-[Watch the sample video](https://github.com/tiny-solver/memory-reel/releases/download/v0.1.0/memory-reel-demo.mp4)
+[Try it in your browser](https://memory-reel.tinysolver.me/) · [Watch the sample album](https://memory-reel.tinysolver.me/#sample) · [Made by Tinysolver](https://tinysolver.me/)
 
 ## Try it
 

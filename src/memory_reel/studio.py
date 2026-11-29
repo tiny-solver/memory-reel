@@ -397,6 +397,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path in ASSETS:
                 filename, kind = ASSETS[path]
                 self.send_data((WEB / filename).read_bytes(), f"{kind}; charset=utf-8")
+            elif path == "/sample.mp4":
+                self.send_video(WEB / "demo" / "sample.mp4", False)
             elif path == "/api/workspace":
                 self.send_json(studio.workspace())
             elif path == "/api/photos":

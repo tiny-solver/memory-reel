@@ -29,6 +29,7 @@ def build(output, version, stage):
     for photo in photos:
         filename = photo["file"]
         photo["file"] = asset(filename, (sample / filename).read_bytes())
+    sample_video = asset("sample.mp4", (sample / "sample.mp4").read_bytes())
     manifest = asset("manifest.json", json.dumps(photos, ensure_ascii=False).encode())
     recorder = (ROOT / "deploy" / "demo.js").read_text(encoding="utf-8")
     recorder = asset("demo.js", recorder.replace("__DEMO_MANIFEST__", manifest).encode())
@@ -38,11 +39,16 @@ def build(output, version, stage):
     shown_version = version if stage == "prod" else f"{version} · {stage}"
     html = (WEB / "index.html").read_text(encoding="utf-8")
     html = html.replace('<html lang="ko">', '<html lang="ko" class="public-demo">')
+    html = html.replace("./sample.mp4", "./" + sample_video)
     html = html.replace("<title>Memory Reel · 사진 보관함</title>",
                         "<title>Memory Reel · 공개 체험</title>")
     html = html.replace('<script src="./app.js" defer></script>',
                         f'<meta name="app-version" content="{version}">\n'
                         '  <meta name="description" content="가상 가족 사진을 골라 앨범 영상으로 만드는 Memory Reel 공개 체험.">\n'
+                        '  <meta property="og:title" content="Memory Reel · 사진으로 만드는 앨범 영상">\n'
+                        '  <meta property="og:description" content="타이니솔버가 만든 오픈소스 사진 정리 도구. 브라우저에서 가상 사진으로 앨범을 만들어 보세요.">\n'
+                        '  <meta property="og:url" content="https://memory-reel.tinysolver.me/">\n'
+                        f'  <meta property="og:image" content="https://memory-reel.tinysolver.me/{photos[0]["file"]}">\n'
                         f'  <script src="./{recorder}" defer></script>\n'
                         f'  <script src="./{app}" defer></script>')
     html = html.replace('<span id="location">샘플 보관함</span>',
@@ -59,6 +65,7 @@ def build(output, version, stage):
                         '    <footer class="public-footer">\n'
                         '      <div><b>내 사진으로 만들기</b><p>NAS·Drive 폴더 연결과 인물 검색은 컴퓨터에서 실행하는 Memory Reel에서 사용하세요.</p></div>\n'
                         '      <div class="public-links">\n'
+                        '        <a href="https://tinysolver.me/">만든 곳 · 타이니솔버</a>\n'
                         '        <a class="button line" href="https://github.com/tiny-solver/memory-reel#local-studio">설치와 사용법</a>\n'
                         f'        <a href="./notices">{shown_version}</a>\n'
                         '      </div>\n'
@@ -69,7 +76,7 @@ def build(output, version, stage):
 .public-demo .nav { grid-template-columns: 1fr; }
 .public-demo .public-footer { border-top: 1px solid var(--rule); display: flex; gap: 16px; justify-content: space-between; margin: 0 29px; padding: 19px 0 24px; }
 .public-footer p { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
-.public-links { display: flex; align-items: center; gap: 12px; white-space: nowrap; font-size: 11px; }
+.public-links { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 11px; }
 .release { flex: 0 0 auto; }
 .notice-page { max-width: 650px; padding: 28px 19px; margin: auto; line-height: 1.6; }
 .notice-page article { margin-top: 24px; padding-top: 15px; border-top: 1px solid var(--rule); }
