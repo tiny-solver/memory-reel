@@ -4,7 +4,7 @@
 
 Memory Reel finds photos on a NAS, in folders on your computer, or in Google Drive. Use Synology Photos people albums to find pictures of your children across different years.
 
-[Try it in your browser](https://memory-reel.tinysolver.me/) · [Watch the sample album](https://memory-reel.tinysolver.me/#sample) · [Made by Tinysolver](https://tinysolver.me/)
+[Creation demo](https://memory-reel.tinysolver.me/demo) · [Sharing demo](https://memory-reel.tinysolver.me/demo/share) · [Made by Tinysolver](https://tinysolver.me/)
 
 ## Try it
 
@@ -91,7 +91,7 @@ Give your agent a folder and a goal, for example:
 
 See [agent instructions](AGENTS.md) for the commands, review step, and how to work with local photo data.
 
-The [showcase](https://memory-reel.tinysolver.me/#on-your-computer) has a ready-to-copy prompt. Use an agent that can run commands on your computer and access the folders you select. Ask it to keep the same local catalog so future scans can pick up changes. Name reviewed groups such as “our family” or “friends' family” and reuse them in later albums. The current index scans photos and the renderer produces MP4. Video-file indexing and phone workflows are areas for contributors to extend.
+The [showcase](https://memory-reel.tinysolver.me/demo#on-your-computer) has a ready-to-copy prompt. Use an agent that can run commands on your computer and access the folders you select. Ask it to keep the same local catalog so future scans can pick up changes. Name reviewed groups such as “our family” or “friends' family” and reuse them in later albums. The current index scans photos and the renderer produces MP4. Video-file indexing and phone workflows are areas for contributors to extend.
 
 ## Share a finished reel privately
 

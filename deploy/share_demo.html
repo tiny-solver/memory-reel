@@ -4,14 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="app-version" content="__VERSION__">
-  <title>Memory Reel · 공유하기 체험</title>
+  <title>Memory Reel · 공유 데모</title>
   <meta name="description" content="Memory Reel에서 완성한 영상을 초대 링크로 공유하는 흐름을 가상 영상으로 체험해 보세요.">
+  <link rel="canonical" href="https://memory-reel.tinysolver.me/demo/share">
   <link rel="stylesheet" href="__STYLES__">
   <script defer src="__SCRIPT__"></script>
 </head>
 <body class="share-showcase">
   <header class="share-header">
-    <a class="wordmark" href="/">Memory<span class="reel"> Reel</span></a>
+    <a class="wordmark" href="/demo">Memory<span class="reel"> Reel</span></a>
     <span>공개 데모</span>
   </header>
   __WORKFLOW_NAV__
@@ -44,7 +45,7 @@
           <label class="share-field">샘플 링크 <input type="text" readonly data-example-link></label>
           <div class="share-link-actions">
             <button class="button line" type="button" data-example-copy>링크 복사</button>
-            <a class="button line" data-example-open href="/share">받는 사람 화면 보기</a>
+            <a class="button line" data-example-open href="/demo/share">받는 사람 화면 보기</a>
           </div>
           <p class="share-copy-status" aria-live="polite" data-copy-feedback></p>
         </div>
@@ -52,10 +53,10 @@
       <section class="share-panel share-recipient" data-example-viewer hidden>
         <h2>샘플 초대를 받았어요</h2>
         <p data-example-time></p>
-        <a href="/share" class="button line">다시 체험하기</a>
+        <a href="/demo/share" class="button line">다시 체험하기</a>
       </section>
     </div>
-    <p class="share-explainer">실제 영상은 별도 보관함에 저장합니다. 운영 보관함의 초대는 지정한 이메일로 인증하며, 받은 사람은 기기 브라우저에서 영상을 반복 재생할 수 있어요.</p>
+    <p class="share-explainer">내 사진으로 영상도 만들어 보고 싶다면 <a href="/demo#on-your-computer">내 컴퓨터에서 시작하기</a>를 열어보세요.</p>
   </main>
 </body>
 </html>
