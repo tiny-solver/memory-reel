@@ -261,6 +261,13 @@ class Studio:
             raise FileNotFoundError("목록에서 이 동영상을 찾을 수 없습니다.")
         return original(row)
 
+    def recording_poster(self, identifier):
+        video = self.recording(identifier)
+        cover = self.db.parent / "recording-posters" / f"{identifier}.jpg"
+        if cover.is_file() and not cover.is_symlink():
+            return thumbnail(cover, cover.stat().st_mtime_ns, 520)
+        return video_poster(video, video.stat().st_mtime_ns)
+
     def scan(self, data):
         paths = data.get("paths")
         if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p for p in paths):
@@ -510,10 +517,10 @@ class Handler(BaseHTTPRequestHandler):
                 width = 1200 if query.get("full") == ["1"] else 520
                 self.send_data(thumbnail(image, image.stat().st_mtime_ns, width), "image/jpeg")
             elif link := re.fullmatch(r"/api/recording/([a-f0-9]{20})(/poster)?", path):
-                video = studio.recording(link[1])
                 if link[2]:
-                    self.send_data(video_poster(video, video.stat().st_mtime_ns), "image/jpeg")
+                    self.send_data(studio.recording_poster(link[1]), "image/jpeg")
                 else:
+                    video = studio.recording(link[1])
                     content_type = videos.TYPES.get(video.suffix.lower())
                     if content_type is None:
                         raise FileNotFoundError("지원하는 동영상 파일을 찾을 수 없습니다.")

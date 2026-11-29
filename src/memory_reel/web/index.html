@@ -38,7 +38,7 @@
     </header>
     <main class="desk">
       <div class="collection">
-        <section class="hero" aria-label="Memory Reel 소개">
+        <section class="hero" id="library-hero" aria-label="Memory Reel 소개">
           <img id="hero-photo" alt="" hidden>
           <div class="hero-content">
             <h1>흩어진 사진을<br>한 편의 앨범으로.</h1>
@@ -62,6 +62,10 @@
           <div class="filters">
             <div class="people" id="people" aria-label="인물과 태그"></div>
             <label class="year"><span class="sr-only">연도</span><select id="year"><option value="">모든 연도</option></select></label>
+          </div>
+          <div class="age-navigation">
+            <nav id="age-jumps" class="age-jumps" aria-label="나이별 이동" hidden></nav>
+            <a id="full-timeline" class="text-button" hidden>전체 타임라인</a>
           </div>
           <div id="face-context" class="face-context" hidden><span id="face-label"></span><div><button class="text-button" id="run-face">후보 찾기</button><button class="text-button" id="clear-face">닫기</button></div></div>
           <div id="photo-grid" class="photo-grid" aria-label="촬영 타임라인"></div>

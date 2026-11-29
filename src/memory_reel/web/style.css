@@ -220,3 +220,14 @@ select { border: 1px solid var(--rule); background: var(--white); border-radius:
 .video-badge { position: absolute; right: 7px; bottom: 7px; pointer-events: none; background: #19352a; color: white; border-radius: 4px; font-size: 10px; padding: 3px 6px; }
 .recording-dialog { width: min(840px, calc(100% - 32px)); }
 .recording-dialog video { display: block; width: 100%; max-height: 68vh; background: var(--forest); border-radius: 7px; }
+
+.age-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.age-navigation:has(.age-jumps:not([hidden])) { margin: 0 0 17px; }
+.age-jumps { display: flex; flex-wrap: wrap; gap: 5px; }
+.age-jumps .chip { padding-inline: 9px; }
+.age-overview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.age-overview .timeline-day { margin-top: 8px; padding-bottom: 7px; font-size: 17px; scroll-margin-top: 16px; }
+.age-overview .card-title { display: none; }
+@media (max-width: 370px) {
+  .age-overview .card-age { font-size: 11px; }
+}

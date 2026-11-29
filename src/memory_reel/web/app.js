@@ -25,11 +25,27 @@ const dateSource = {
   path: "파일명 또는 폴더의 날짜", mtime: "파일 수정일", demo: "샘플 촬영일",
 };
 const timelinePerson = () => (state.desk.timelinePeople || [])[$("timeline-person").value];
+
+function ageMonths(day, birth) {
+  const [year, month, dayOfMonth] = day.split("-").map(Number);
+  const [birthYear, birthMonth, birthDay] = birth.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return (year - birthYear) * 12 + month - birthMonth
+    - Number(dayOfMonth < Math.min(birthDay, daysInMonth));
+}
+
+function ageSection(day, source) {
+  const birth = timelinePerson()?.birth;
+  if (!birth || birth.length !== 10 || !day || day < birth || source === "mtime") return null;
+  if (day === birth) return { key: "birth", title: "태어난 날" };
+  const years = Math.floor(ageMonths(day, birth) / 12);
+  return { key: String(years), title: `만 ${years}세` };
+}
 function ageAt(day, source) {
   const person = timelinePerson();
   if (!person || !day || source === "mtime") return "";
   const [year, month, dayOfMonth] = day.split("-").map(Number);
-  const [birthYear, birthMonth, birthDay] = person.birth.split("-").map(Number);
+  const [birthYear, birthMonth] = person.birth.split("-").map(Number);
   if (year < birthYear) return "";
   if (!birthMonth) {
     const maximum = year - birthYear;
@@ -37,9 +53,7 @@ function ageAt(day, source) {
     return month === 12 && dayOfMonth === 31 ? `만 ${maximum}세` : `만 ${maximum - 1}~${maximum}세`;
   }
   if (day < person.birth) return "";
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const months = (year - birthYear) * 12 + month - birthMonth
-    - Number(dayOfMonth < Math.min(birthDay, daysInMonth));
+  const months = ageMonths(day, person.birth);
   const age = months >= 12 ? `만 ${Math.floor(months / 12)}세` : "생후";
   const remainder = months % 12;
   if (months >= 12) return age + (remainder ? ` ${remainder}개월` : "");
@@ -56,7 +70,7 @@ const demo = window.MemoryReelDemo;
 const draftsKey = demo ? "memory-reel.public-demo.drafts.1" : "memory-reel.studio.drafts.1";
 let drafts = {};
 try { drafts = JSON.parse(localStorage.getItem(draftsKey)) || {}; } catch { /* an empty draft is usable */ }
-const state = { desk: null, space: "demo", source: "", tag: "", photos: [], total: 0,
+const state = { desk: null, space: "demo", source: "", tag: "", overview: null, photos: [], total: 0,
   requests: 0, faces: null, references: [], detail: null, rendering: false, index: false };
 const initialDraft = (title = "") => ({ title, width: "960", seconds: "2.5", photos: [] });
 const draft = () => drafts[state.space] ??= initialDraft();
@@ -140,16 +154,19 @@ function renderFilters() {
   visible("timeline-person-field", people.length > 0);
 }
 
-function changeSpace(space, source = "", tag = "") {
+function changeSpace(space, source = "", tag = "", overview = null) {
   state.space = space;
   state.source = source;
   state.tag = tag;
+  state.overview = overview;
   state.faces = null;
   state.references = [];
   $("search").value = "";
   $("year").value = "";
   $("media").value = "all";
-  $("library-title").textContent = space === "library" ? "촬영 타임라인" : "사진 보관함";
+  $("library-title").textContent = overview ? tag : space === "library" ? "촬영 타임라인" : "사진 보관함";
+  visible("library-hero", !overview);
+  visible("people", !overview);
   $("location").textContent = demo ? "공개 체험" : source ? source.split(/[\\/]/).filter(Boolean).at(-1) : space === "demo" ? "샘플 보관함" : "내 보관함";
   for (const id of ["demo", "library"]) {
     $("nav-" + id).classList.toggle("active", id === space);
@@ -200,6 +217,9 @@ function renderPhotos() {
   const grid = $("photo-grid");
   const timeline = state.space === "library";
   const kind = $("media").value;
+  const byAge = Boolean(timeline && state.overview && !state.faces && timelinePerson()?.birth.length === 10);
+  const sections = new Map();
+  grid.classList.toggle("age-overview", byAge);
   const countLabel = state.faces ? "인물 후보 " : !timeline ? "샘플 사진 " :
     kind === "photo" ? "사진 " : kind === "video" ? "동영상 " : "사진·동영상 ";
   $("photo-count").textContent = countLabel + count(state.total) + (kind === "video" || timeline && kind === "all" && !state.faces ? "개" : "장");
@@ -220,11 +240,19 @@ function renderPhotos() {
     grid.append(empty);
   }
   const active = new Set(draft().photos.map((photo) => photo.id));
-  let previousDay;
+  let previousSection;
   for (const photo of state.photos) {
-    if (timeline && photo.day !== previousDay) {
-      grid.append(node("h3", "timeline-day", date(photo.day)));
-      previousDay = photo.day;
+    const section = byAge ? ageSection(photo.day, photo.dateSource) : null;
+    const sectionKey = section ? "age-" + section.key : photo.day;
+    if (timeline && sectionKey !== previousSection) {
+      const heading = node("h3", "timeline-day", section?.title || date(photo.day));
+      if (section) {
+        heading.id = "timeline-" + sectionKey;
+        heading.tabIndex = -1;
+        sections.set(section.key, { heading, title: section.title });
+      }
+      grid.append(heading);
+      previousSection = sectionKey;
     }
     const isVideo = photo.kind === "video";
     const card = node("figure", "card");
@@ -248,8 +276,8 @@ function renderPhotos() {
     const time = node("time", "card-date", date(photo.day));
     time.dateTime = photo.day;
     caption.append(node("p", "card-title", photo.title));
-    if (!timeline) caption.append(time);
-    else {
+    if (!timeline || byAge) caption.append(time);
+    if (timeline) {
       const label = ageLabel(photo);
       if (label) {
         const age = node("p", "card-age", label);
@@ -259,6 +287,21 @@ function renderPhotos() {
     }
     card.append(media, caption);
     grid.append(card);
+  }
+  const jumps = $("age-jumps");
+  jumps.replaceChildren(...Array.from(sections.values(), ({ heading, title }) =>
+    button(title, "chip", () => {
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: "start" });
+    })));
+  visible("age-jumps", sections.size > 1);
+  const full = $("full-timeline");
+  if (state.overview?.full && state.desk.tags.includes(state.overview.full)) {
+    const hash = new URLSearchParams({ timeline: state.overview.full, person: timelinePerson()?.name || "" });
+    full.href = "./#" + hash;
+    visible("full-timeline", true);
+  } else {
+    visible("full-timeline", false);
   }
 }
 
@@ -521,6 +564,15 @@ $("media").addEventListener("change", () => {
   refreshPhotos();
 });
 $("timeline-person").addEventListener("change", renderPhotos);
+$("full-timeline").addEventListener("click", (event) => {
+  if (!state.overview?.full) return;
+  event.preventDefault();
+  history.pushState(null, "", event.currentTarget.href);
+  changeSpace("library", "", state.overview.full);
+});
+window.addEventListener("popstate", () => {
+  if (new URLSearchParams(location.hash.slice(1)).has("timeline")) location.reload();
+});
 $("more").addEventListener("click", () => refreshPhotos(true));
 $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);
@@ -607,7 +659,8 @@ async function start() {
     const timeline = opening.get("timeline");
     if (!demo && timeline && state.desk.tags.includes(timeline)) {
       $("sort").value = "oldest";
-      changeSpace("library", "", timeline);
+      const overview = opening.get("view") === "age" ? { full: opening.get("full") } : null;
+      changeSpace("library", "", timeline, overview);
       const person = (state.desk.timelinePeople || []).findIndex((item) => item.name === opening.get("person"));
       if (person >= 0) $("timeline-person").value = String(person);
       return;
