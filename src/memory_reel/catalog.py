@@ -61,6 +61,12 @@ CREATE TABLE IF NOT EXISTS tags (
     PRIMARY KEY(photo_id, name)
 );
 CREATE INDEX IF NOT EXISTS tags_name ON tags(name);
+CREATE TABLE IF NOT EXISTS video_tags (
+    video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    PRIMARY KEY(video_id, name)
+);
+CREATE INDEX IF NOT EXISTS video_tags_name ON video_tags(name);
 """
 
 
@@ -288,6 +294,20 @@ def tag_photos(conn, name, photo_ids):
         ids = {resolve_id(conn, photo_id)["id"] for photo_id in photo_ids}
         conn.executemany("INSERT OR IGNORE INTO tags VALUES (?, ?)", ((photo_id, name) for photo_id in ids))
     return {"tag": name, "photos": len(ids)}
+
+
+def tag_media(conn, name, identifiers):
+    name = normalize(name.strip())
+    placeholders = ",".join("?" for _ in identifiers)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        photos = {row[0] for row in conn.execute(f"SELECT id FROM photos WHERE id IN ({placeholders})", identifiers)}
+        videos = {row[0] for row in conn.execute(f"SELECT id FROM videos WHERE id IN ({placeholders})", identifiers)}
+        if photos | videos != set(identifiers):
+            raise ValueError("목록에서 선택한 자료를 찾을 수 없습니다.")
+        conn.executemany("INSERT OR IGNORE INTO tags VALUES (?,?)", ((identifier, name) for identifier in photos))
+        conn.executemany("INSERT OR IGNORE INTO video_tags VALUES (?,?)", ((identifier, name) for identifier in videos))
+    return {"tag": name, "photos": len(photos), "videos": len(videos)}
 
 
 def browse(conn, after=None, before=None, query=None, omit=(), tag=None):
