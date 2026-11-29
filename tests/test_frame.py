@@ -19,7 +19,9 @@ class FrameTest(unittest.TestCase):
             (root / "03.jpg").symlink_to(WEB / "demo" / "06.jpg")
             playlist = media_paths(root)
             self.assertEqual([item.name for item in playlist], ["01.jpg", "02.mp4"])
-            with FrameServer("127.0.0.1", 0, playlist, 5) as server:
+            music = (root / "frame-audio.m4a").resolve()
+            music.write_bytes(b"0123456789")
+            with FrameServer("127.0.0.1", 0, playlist, 5, music) as server:
                 thread = Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 self.addCleanup(thread.join)
@@ -38,7 +40,7 @@ class FrameTest(unittest.TestCase):
             with raised.exception as response:
                 self.assertEqual(response.code, status)
 
-        for path in ("/playlist", "/media/0"):
+        for path in ("/playlist", "/media/0", "/music"):
             assert_error(401, path)
         assert_error(403, "/pair", server.code.encode(), {"Origin": "http://example.invalid"})
         assert_error(401, "/pair", b"wrong-code", {"Origin": server.origin})
@@ -46,7 +48,7 @@ class FrameTest(unittest.TestCase):
             self.assertEqual(response.status, 204)
             cookie = response.headers["Set-Cookie"].split(";", 1)[0]
         with request("/playlist", headers={"Cookie": cookie}) as response:
-            self.assertEqual(json.load(response), {"seconds": 5, "items": [
+            self.assertEqual(json.load(response), {"seconds": 5, "music": "/music", "items": [
                 {"video": False, "url": "/media/0"}, {"video": True, "url": "/media/1"},
             ]})
         with request("/media/0", headers={"Cookie": cookie}) as response:
@@ -57,4 +59,8 @@ class FrameTest(unittest.TestCase):
             self.assertEqual(response.headers["Content-Type"], "video/mp4")
             self.assertTrue(response.headers["Content-Range"].startswith("bytes 0-1/"))
             self.assertEqual(len(response.read()), 2)
+        with request("/music", headers={"Cookie": cookie, "Range": "bytes=2-4"}) as response:
+            self.assertEqual(response.status, 206)
+            self.assertEqual(response.headers["Content-Type"], "audio/mp4")
+            self.assertEqual(response.read(), b"234")
         assert_error(404, "/media/2", headers={"Cookie": cookie})
