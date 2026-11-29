@@ -147,3 +147,15 @@ supports a second model combination. Start the studio with
 `--research-models ~/.insightface/models/buffalo_l` and your existing model
 files. SCRFD locates faces and ArcFace compares them. This mode keeps its
 face index separate. [InsightFace model terms](https://github.com/deepinsight/insightface/blob/master/model_zoo/README.md).
+
+## Use an iPad or phone as a picture frame
+
+Run `memory-reel frame` to open a photo-and-video slideshow on your computer with generated sample media. To open it on an iPad, iPhone, or other tablet, connect both devices to the same trusted Wi-Fi and use the computer's private Wi-Fi IPv4 address. For example:
+
+```sh
+memory-reel frame --listen "YOUR_WIFI_IPV4" --folder "$HOME/Pictures/Frame Album"
+```
+
+Replace the example address with your computer's Wi-Fi address. Open the pairing link printed by the command in Safari or another browser, then tap **액자 시작** (Start frame). Photos and videos repeat. Tap the picture to show the controls. Sound starts off, and video formats depend on the browser. H.264 MP4 works across common browsers. `--photo-seconds` sets how long each photo stays on screen. On a device left on display, set its auto-lock to suit your use.
+
+Only media directly inside the selected folder is served, in filename order. The frame uses a pairing code over local HTTP. Keep the link within your trusted Wi-Fi and stop the command to close the frame. Restart the command to load changes to the folder or replace its pairing link.

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101613">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Memory Reel · 디지털 액자</title>
+  <link rel="stylesheet" href="./frame.css">
+  <script src="./frame.js" defer></script>
+</head>
+<body>
+  <main id="screen">
+    <section id="setup" class="setup" aria-labelledby="title">
+      <p class="brand">Memory Reel</p>
+      <h1 id="title">디지털 액자</h1>
+      <p>같은 Wi-Fi에 연결한 기기에서 사진과 영상을 번갈아 재생해요.</p>
+      <form id="pair" hidden>
+        <label for="code">액자 연결 코드</label>
+        <input id="code" type="password" autocomplete="off" spellcheck="false" required>
+        <button type="submit">연결</button>
+      </form>
+      <button id="start" hidden>액자 시작</button>
+      <p id="setup-status" role="status">연결을 확인하는 중…</p>
+    </section>
+    <div id="stage" aria-label="앨범 사진과 영상" hidden></div>
+    <div id="controls" class="controls" hidden>
+      <button id="previous" aria-label="이전">‹</button>
+      <button id="toggle">일시 정지</button>
+      <button id="next" aria-label="다음">›</button>
+      <button id="sound" aria-pressed="false">소리 켜기</button>
+      <button id="fullscreen" hidden>전체 화면</button>
+      <output id="position" aria-label="현재 항목"></output>
+    </div>
+    <p id="status" class="status" role="status" hidden></p>
+  </main>
+</body>
+</html>
