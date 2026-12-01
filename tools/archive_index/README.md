@@ -20,4 +20,4 @@ python build_archive.py --work out --videos videos.jsonl --tags tags-carry.json 
 - **장소**: GeoNames `cities500` · `KR` · `admin1CodesASCII` · `countryInfo`를 내려받아 이 머신 안에서 찾는다. 사진 좌표는 밖으로 보내지 않는다.
 - **인물 설정**: `people-config.json`은 `{"aliases": {"태그": "이름"}, "groups": {"그룹": ["이름"]}}` 모양이다. 실제 이름이 들어가므로 git에 넣지 않고 Studio 데이터 폴더에 둔다.
 - **얼굴 모델**: buffalo_l 가중치는 비상업 연구용 라이선스다. 혼자 보는 보관함에서만 쓴다.
-- **다시 만들 때**: DB를 새로 쓰므로, 화면에서 붙인 이름 · 합치기 · 그룹은 사라진다. 다시 만들기 전에 옛 DB의 이름을 옮기는 단계가 필요하다(아직 없음).
+- **다시 만들 때**: `--keep-from 옛-archive.sqlite3`를 주면 화면에서 붙인 이름 · 확인 · 숨김 · 생일 · 합치기 · 그룹을 얼굴 ID로 새 DB에 잇는다. 옛 DB는 새 DB와 다른 파일이어야 한다.

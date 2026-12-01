@@ -259,12 +259,56 @@ def merge_similar(groups, matrix, threshold):
     return list(merged.values())
 
 
+def keep_edits(conn, old_path):
+    """Carry names, confirmations, hidden flags, birthdays, merges and groups from a previous build.
+
+    Face IDs (content ID + number) stay the same between builds, so an old person maps to the new person
+    holding most of its faces. A new person whose faces mostly belonged to that old person is merged in.
+    """
+    old = sqlite3.connect(f"file:{old_path}?mode=ro", uri=True)
+    new_person = dict(conn.execute("SELECT face, person_id FROM faces WHERE person_id IS NOT NULL"))
+    sizes = Counter(new_person.values())
+    old_faces = defaultdict(list)
+    for face, person in old.execute("SELECT face, person_id FROM faces WHERE person_id IS NOT NULL"):
+        old_faces[person].append(face)
+    mapped = {}
+    rows = old.execute("SELECT id, name, confirmed, hidden, birth FROM persons ORDER BY confirmed DESC, id").fetchall()
+    for person, name, confirmed, hidden, birth in rows:
+        counts = Counter(new_person[f] for f in old_faces.get(person, ()) if f in new_person)
+        if not counts:
+            continue
+        main = counts.most_common(1)[0][0]
+        for other, shared in counts.items():
+            if other != main and other in sizes and shared >= 0.3 * sizes[other]:
+                conn.execute("UPDATE faces SET person_id=? WHERE person_id=?", (main, other))
+                conn.execute("DELETE FROM persons WHERE id=?", (other,))
+                sizes[main] += sizes.pop(other)
+                for face, owner in list(new_person.items()):
+                    if owner == other:
+                        new_person[face] = main
+        mapped[person] = main
+        if confirmed or hidden or birth or not name.startswith("인물 "):
+            conn.execute("UPDATE persons SET name=?, confirmed=?, hidden=?, birth=COALESCE(?, birth) WHERE id=?",
+                         (name, confirmed, hidden, birth, main))
+    groups = old.execute("SELECT id, name FROM person_groups").fetchall()
+    if groups:
+        conn.execute("DELETE FROM person_groups")
+        for group, name in groups:
+            group_id = conn.execute("INSERT INTO person_groups(name) VALUES (?)", (name,)).lastrowid
+            members = {mapped[m] for (m,) in old.execute("SELECT person_id FROM group_members WHERE group_id=?", (group,))
+                       if m in mapped}
+            conn.executemany("INSERT OR IGNORE INTO group_members VALUES (?, ?)", [(group_id, m) for m in members])
+    old.close()
+    print("kept edits from", old_path, "persons", len(mapped), "groups", len(groups), flush=True)
+
+
 def main():
     parser = ArgumentParser()
     for name in ("work", "videos", "tags", "people", "people-config", "geonames", "root", "db"):
         parser.add_argument("--" + name, required=name not in ("videos", "tags", "people", "people-config"))
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--min-person", type=int, default=6)
+    parser.add_argument("--keep-from", help="a previous archive.sqlite3 whose names, merges and groups to keep")
     parser.add_argument("--merge", type=float, default=0.6, help="join clusters whose mean faces are this similar")
     args = parser.parse_args()
     work = Path(args.work)
@@ -449,6 +493,9 @@ def main():
             group_id = conn.execute("INSERT INTO person_groups(name) VALUES (?)", (group,)).lastrowid
             conn.executemany("INSERT INTO group_members VALUES (?, ?)",
                              [(group_id, merged[m]) for m in members if m in merged])
+    if args.keep_from and Path(args.keep_from).is_file():
+        with conn:
+            keep_edits(conn, args.keep_from)
     conn.execute("VACUUM")
     conn.close()
     print("built", db, flush=True)
