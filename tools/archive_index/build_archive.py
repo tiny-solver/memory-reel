@@ -65,7 +65,7 @@ def local_time(value, offset):
         moment = datetime.fromisoformat(value[:19])
     except (TypeError, ValueError):
         return None
-    if moment.year < 1990 or moment.year > 2030:
+    if moment.year < 1990 or moment.year > 2030 or (moment.year, moment.month, moment.day) == (2000, 1, 1):
         return None
     if offset == "Z":
         moment = moment.replace(tzinfo=timezone.utc).astimezone(KST).replace(tzinfo=None)
@@ -115,10 +115,10 @@ def sidecar_index(path):
 
 
 # Places -------------------------------------------------------------------
-def hangul_name(alternates, endings):
+def hangul_name(alternates, endings, strict=True):
+    """The shortest Korean name with one of the endings; with strict=False any Korean name will do."""
     names = [n for n in alternates.split(",") if HANGUL.search(n) and not re.search(r"[A-Za-z]", n)]
-    preferred = [n for n in names if n.endswith(endings)]
-    pool = preferred or names
+    pool = [n for n in names if n.endswith(endings) and not n.endswith("거리")] or ([] if strict else names)
     return min(pool, key=len) if pool else None
 
 
@@ -157,7 +157,7 @@ class Geocoder:
                 f = line.rstrip("\n").split("\t")
                 if int(f[14] or 0) < 1000 and f[8] != "KR":
                     continue
-                city = hangul_name(f[3], ("시", "군", "구")) or f[2] or f[1]
+                city = hangul_name(f[3], ("시", "군", "구"), strict=f[8] == "KR") or f[2] or f[1]
                 country = COUNTRIES_KO.get(f[8]) or countries.get(f[8], f[8])
                 region = REGIONS_KR.get(f[10]) if f[8] == "KR" else admin1.get(f"{f[8]}.{f[10]}", "")
                 world_points.append((float(f[4]), float(f[5])))
@@ -235,12 +235,37 @@ def chinese_whispers(vectors, threshold, k=30, rounds=25, seed=7):
     return labels
 
 
+def merge_similar(groups, matrix, threshold):
+    """Join clusters whose mean faces are alike, so a child photographed over years becomes one person."""
+    centroids = []
+    for members in groups:
+        mean = matrix[members].mean(axis=0)
+        centroids.append(mean / (np.linalg.norm(mean) + 1e-9))
+    if len(centroids) < 2:
+        return groups
+    sims = np.stack(centroids) @ np.stack(centroids).T
+    parent = list(range(len(groups)))
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for a, b in zip(*np.nonzero(np.triu(sims, 1) >= threshold)):
+        parent[root(int(a))] = root(int(b))
+    merged = defaultdict(list)
+    for index, members in enumerate(groups):
+        merged[root(index)].extend(members)
+    print("clusters", len(groups), "after merging similar", len(merged), flush=True)
+    return list(merged.values())
+
+
 def main():
     parser = ArgumentParser()
     for name in ("work", "videos", "tags", "people", "people-config", "geonames", "root", "db"):
         parser.add_argument("--" + name, required=name not in ("videos", "tags", "people", "people-config"))
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--min-person", type=int, default=6)
+    parser.add_argument("--merge", type=float, default=0.6, help="join clusters whose mean faces are this similar")
     args = parser.parse_args()
     work = Path(args.work)
 
@@ -259,14 +284,22 @@ def main():
         add(meta)
     sidecars = sidecar_index(work / "sidecars.jsonl")
     thumbs, previews = work / "thumbs", work / "previews"
+    def valid(lat, lon):
+        try:
+            lat, lon = float(lat), float(lon)
+        except (TypeError, ValueError):
+            return False
+        return math.isfinite(lat) and math.isfinite(lon) and abs(lat) <= 90 and abs(lon) <= 180 and (lat or lon)
     for identifier, meta in assets.items():
+        if meta.get("lat") is not None and not valid(meta["lat"], meta.get("lon")):
+            meta["lat"] = meta["lon"] = None  # broken EXIF such as 0/0
         rel = nfc(meta["rel"])
         sidecar = sidecars.get(rel.lower())
         meta["taken"], meta["date_source"] = pick_date(rel, meta, sidecar)
         meta["day"] = meta["taken"][:10]
         if meta.get("lat") is not None:
             meta["gps_source"] = "exif" if meta["kind"] == "photo" else "video"
-        elif sidecar and sidecar.get("lat"):
+        elif sidecar and valid(sidecar.get("lat"), sidecar.get("lon")):
             meta["lat"], meta["lon"], meta["gps_source"] = sidecar["lat"], sidecar["lon"], "takeout"
         meta["thumb"] = int((thumbs / identifier[:2] / f"{identifier}.jpg").is_file() or bool(meta.get("poster")))
         meta["preview"] = int((previews / identifier[:2] / f"{identifier}.jpg").is_file())
@@ -292,7 +325,7 @@ def main():
     vectors = [np.frombuffer(base64.b64decode(f["emb"]), dtype=np.float16).astype(np.float32) for f in faces]
     matrix = np.stack(vectors) if vectors else np.zeros((0, 512), np.float32)
     matrix /= np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-9
-    good = np.array([f["score"] >= 0.65 and f["size"] >= 36 for f in faces], dtype=bool)
+    good = np.array([f["score"] >= 0.72 and f["size"] >= 48 for f in faces], dtype=bool)
     print("faces", len(faces), "clustered", int(good.sum()), flush=True)
     labels = chinese_whispers(matrix[good], args.threshold)
     good_index = np.flatnonzero(good)
@@ -300,6 +333,7 @@ def main():
     for position, label in zip(good_index, labels):
         clusters[label].append(int(position))
     persons = [members for members in clusters.values() if len(members) >= args.min_person]
+    persons = merge_similar(persons, matrix, args.merge)
     persons.sort(key=len, reverse=True)
     person_of = {}
     centroids = []
@@ -346,16 +380,25 @@ def main():
         for name, _ in names:
             if name in person_tags:
                 tagged[person_tags[name]].add(identifier)
-    names = {}
-    for name, ids in tagged.items():
-        scored = []
-        for number, own in assets_of.items():
-            hits = len(own & ids)
-            if hits >= 5 and hits / len(own) >= 0.5:
-                scored.append((hits, number))
-        for hits, number in sorted(scored, reverse=True):
-            if number not in names:
-                names[number] = name
+    # Tags are per photo, so compare within the period each cluster exists: of the tagged photos taken
+    # in that period, how many show this face. Then pair names and clusters one to one, best pairs first,
+    # because a child also appears in the photos tagged with a parent.
+    day_of = {i: m["day"] for i, m in assets.items()}
+    pairs = []
+    for number, own in assets_of.items():
+        if len(own) < args.min_person:
+            continue
+        days = sorted(day_of[i] for i in own)
+        low, high = days[len(days) // 10], days[len(days) * 9 // 10]
+        for name, ids in tagged.items():
+            window = [i for i in ids if low <= day_of.get(i, "") <= high]
+            if len(window) >= 20:
+                pairs.append((len(own & set(window)) / len(window), len(own), name, number))
+    names, used = {}, set()
+    for coverage, _, name, number in sorted(pairs, reverse=True):
+        if coverage >= 0.4 and name not in used and number not in names:
+            names[number] = name
+            used.add(name)
     print("named clusters", Counter(names.values()), flush=True)
 
     # Write
