@@ -253,9 +253,7 @@ def main():
         if current is None or (current.get("stub") and not meta.get("stub")):
             assets[meta["id"]] = dict(meta)
     for meta in lines(work / "media.jsonl"):
-        if meta.get("stub") == "vid":
-            continue
-        add(meta)
+        add(meta)  # videos not yet read by nas_videos.py stay as stubs dated by name or folder
     for meta in lines(args.videos):
         meta["kind"] = "video"
         add(meta)
