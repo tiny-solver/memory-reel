@@ -1,0 +1,190 @@
+{
+ "$comment": [
+  "Memory Reel 이 정해 둔 것 — 제품 층 규칙 목록. 회사 층은 my-devops inventory/rules.json.",
+  "내용은 베끼지 않는다 — 한 줄 요약과 정본(source) 링크만. 고치는 곳은 정본(docs/photo-rules.md)이다."
+ ],
+ "v": 1,
+ "date": "2026-12-02",
+ "rules": [
+  {
+   "id": "one-original",
+   "name": "원본은 날짜 폴더 한 벌",
+   "says": "원본은 <루트>/YYYY/YYYY-MM/ 에 한 벌만 · 여행 · 사람별 폴더를 따로 만들지 않는다",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#one-original",
+   "enforce": "—"
+  },
+  {
+   "id": "date-evidence",
+   "name": "날짜 근거 순서",
+   "says": "사진 EXIF → 동영상 촬영 시각(UTC→현지) → Takeout json → 파일 이름 → 옛 폴더 이름 · 2000~2002년 1월 1~2일은 버림 · 근거를 기록 · 없으면 날짜확인/<옛 폴더>",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#date-evidence",
+   "enforce": "—"
+  },
+  {
+   "id": "sidecars-follow",
+   "name": "딸린 파일은 같이 옮긴다",
+   "says": "Takeout .json · .aae · 라이브 포토 동영상은 본 파일과 같이",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#sidecars-follow",
+   "enforce": "—"
+  },
+  {
+   "id": "name-collision",
+   "name": "같은 이름이면 내용으로 가른다",
+   "says": "크기 · 앞뒤 1MB 가 같으면 중복으로 격리, 다르면 _2",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#name-collision",
+   "enforce": "—"
+  },
+  {
+   "id": "never-delete",
+   "name": "지우지 않는다",
+   "says": "빼낼 것은 <격리>/정리-YYYY-MM-DD/ 로 원래 경로 그대로 · 비우기는 오너가 나중에",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#never-delete",
+   "enforce": "—"
+  },
+  {
+   "id": "manifest-undo",
+   "name": "옮길 때마다 되돌리기 목록",
+   "says": "이동 한 번에 manifest jsonl 한 줄(from · to · reason) — 그 목록으로 전부 되돌린다",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#manifest-undo",
+   "enforce": "—"
+  },
+  {
+   "id": "plan-then-apply",
+   "name": "계획 먼저 · --apply 로 옮김",
+   "says": "계획 · 개수 요약 · 샘플 시트를 사람이 본 뒤에만 옮긴다",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#plan-then-apply",
+   "enforce": "—"
+  },
+  {
+   "id": "lossless-fix",
+   "name": "방향은 EXIF 값만",
+   "says": "Orientation 값만 바꾸고 다시 인코딩하지 않는다 · 원본 사본을 격리에 먼저",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#lossless-fix",
+   "enforce": "—"
+  },
+  {
+   "id": "dup-kinds",
+   "name": "중복은 세 가지만",
+   "says": "같은 바이트 · 압축 · 크기만 다른 사본 · 돌아간 사본 — 연속 촬영 · 보정본 · 크롭은 중복 아님",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#dup-kinds",
+   "enforce": "—"
+  },
+  {
+   "id": "keep-best",
+   "name": "남길 것 = 똑바로 · 최대 해상도",
+   "says": "똑바로 보이는 것 중 해상도 최대 → 파일 큰 것 → 먼저 찍힌 것",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#keep-best",
+   "enforce": "—"
+  },
+  {
+   "id": "upright-check",
+   "name": "위쪽 판정은 두 번 같아야",
+   "says": "패널 순서를 섞어 두 번 묻고 답이 같을 때만 따른다",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#upright-check",
+   "enforce": "—"
+  },
+  {
+   "id": "human-review",
+   "name": "애매한 묶음은 사람이",
+   "says": "판정이 엇갈리거나 촬영 시각이 다른 묶음은 자동으로 옮기지 않는다",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#human-review",
+   "enforce": "—"
+  },
+  {
+   "id": "groups-not-folders",
+   "name": "묶음은 폴더 말고 앨범 · 태그",
+   "says": "여행 · 행사 · 인물은 앨범 · 태그로 · 없앤 옛 폴더 이름은 태그로 남긴다",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#groups-not-folders",
+   "enforce": "—"
+  },
+  {
+   "id": "album-name",
+   "name": "앨범 이름 = 시작일 장소 · 인물",
+   "says": "YYYY.MM.DD 장소/행사 · 인물 · 앞뒤 5% 뺀 시작일 · 31일 넘으면 ~끝날 · 일부만 고르면 (고른 사진) · 한 사람 한 이름",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#album-name",
+   "enforce": "—"
+  },
+  {
+   "id": "album-reuse",
+   "name": "같은 앨범은 다시 만들지 않는다",
+   "says": "같은 사진으로 된 앨범이 있으면 그대로 · 사람이 고른 앨범은 두고 전체판을 따로",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#album-reuse",
+   "enforce": "—"
+  },
+  {
+   "id": "rename-log",
+   "name": "앨범 이름 바꿀 땐 예전 이름을 남긴다",
+   "says": "되돌릴 수 있게 바꾸기 전 이름을 저장",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#rename-log",
+   "enforce": "—"
+  },
+  {
+   "id": "index-readonly",
+   "name": "색인은 읽기만 · 다시 만들 수 있게",
+   "says": "색인은 <루트>를 읽기만 · DB 는 <루트> 밖",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#index-readonly",
+   "enforce": "—"
+  },
+  {
+   "id": "private-stays-local",
+   "name": "개인 정보는 각자 설정에",
+   "says": "인물 이름 · 앨범 목록 · 경로는 repo · 예시 · 공개 화면에 넣지 않는다",
+   "kind": "규칙",
+   "seat": "제품 책임",
+   "scope": "제품:memory-reel",
+   "source": "docs/photo-rules.md#private-stays-local",
+   "enforce": "—"
+  }
+ ]
+}
