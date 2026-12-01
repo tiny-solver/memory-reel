@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>내 사진 보관함 · Memory Reel</title>
+<link rel="stylesheet" href="/library.css">
+<script src="/library.js" defer></script>
+</head>
+<body>
+<aside class="side">
+  <a class="brand" href="#/timeline">내 사진 보관함</a>
+  <nav aria-label="보기">
+    <a href="#/timeline" data-view="timeline">타임라인</a>
+    <a href="#/people" data-view="people">인물</a>
+    <a href="#/places" data-view="places">장소</a>
+    <a href="#/albums" data-view="albums">여행 · 사건 앨범</a>
+  </nav>
+  <p class="summary" id="summary"></p>
+  <a class="back" href="/">영상 만들기로</a>
+</aside>
+<main id="main">
+  <header class="bar">
+    <div>
+      <h1 id="title">타임라인</h1>
+      <p id="subtitle"></p>
+    </div>
+    <div class="actions" id="actions"></div>
+  </header>
+  <section id="content" aria-live="polite"></section>
+</main>
+<nav class="months" id="months" aria-label="월로 가기"></nav>
+<dialog id="viewer">
+  <div class="viewer">
+    <div class="stage" id="stage"></div>
+    <aside class="info" id="info"></aside>
+    <button class="close" id="close" type="button" aria-label="닫기">✕</button>
+    <button class="prev" id="prev" type="button" aria-label="이전">‹</button>
+    <button class="next" id="next" type="button" aria-label="다음">›</button>
+  </div>
+</dialog>
+</body>
+</html>

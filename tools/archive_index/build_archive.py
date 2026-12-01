@@ -1,0 +1,417 @@
+"""Build archive.sqlite3 from the index outputs (runs on the GPU machine; needs numpy).
+
+python build_archive.py --work out --videos videos.jsonl --tags tags-carry.json \
+    --people timeline-people.json --people-config people-config.json \
+    --geonames geonames --root /Volumes/home/Photos --db archive.sqlite3
+
+people-config.json (kept outside git, next to the private data):
+  {"aliases": {"<tag>": "<person name>"}, "groups": {"<group>": ["<person name>", ...]}}
+
+Order of evidence:
+  date   EXIF → video creation date → Takeout photoTakenTime → file name → folder (YYYY/YYYY-MM) → file time
+  place  EXIF GPS → video GPS → Takeout geoData → the closest photo in time on the same day (within 2 hours)
+  people faces clustered with Chinese whispers on ArcFace similarity; names suggested from carried tags
+"""
+
+from argparse import ArgumentParser
+import base64
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
+import json
+import math
+from pathlib import Path
+import random
+import re
+import sqlite3
+import sys
+import unicodedata
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from memory_reel.archive import SCHEMA  # noqa: E402
+
+KST = timezone(timedelta(hours=9))
+NAME_DATE = re.compile(r"(?<!\d)((?:19|20)\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:[-_ T]?([01]\d|2[0-3])[-_.:]?([0-5]\d)[-_.:]?([0-5]\d))?(?!\d)")
+FOLDER = re.compile(r"^((?:19|20)\d\d)/\1-(0[1-9]|1[0-2])/")
+HANGUL = re.compile(r"[가-힣]")
+REGIONS_KR = {"01": "제주", "03": "전북", "05": "충북", "06": "강원", "10": "부산", "11": "서울", "12": "인천",
+              "13": "경기", "14": "경북", "15": "대구", "16": "전남", "17": "충남", "18": "광주", "19": "대전",
+              "20": "경남", "21": "울산", "22": "세종"}
+COUNTRIES_KO = {"KR": "대한민국", "JP": "일본", "VN": "베트남", "PH": "필리핀", "TH": "태국", "US": "미국", "CN": "중국",
+                "TW": "대만", "HK": "홍콩", "SG": "싱가포르", "MY": "말레이시아", "ID": "인도네시아", "AT": "오스트리아",
+                "DE": "독일", "FR": "프랑스", "IT": "이탈리아", "ES": "스페인", "GB": "영국", "CH": "스위스", "CZ": "체코",
+                "HU": "헝가리", "AU": "호주", "NZ": "뉴질랜드", "CA": "캐나다", "GU": "괌", "MP": "사이판", "LA": "라오스",
+                "KH": "캄보디아", "MO": "마카오", "NL": "네덜란드", "BE": "벨기에", "TR": "튀르키예", "AE": "아랍에미리트"}
+
+
+def nfc(text):
+    return unicodedata.normalize("NFC", text or "")
+
+
+def lines(path):
+    if not path or not Path(path).is_file():
+        return
+    with open(path, encoding="utf-8") as stream:
+        for line in stream:
+            if line.strip():
+                yield json.loads(line)
+
+
+# Dates --------------------------------------------------------------------
+def local_time(value, offset):
+    """EXIF and QuickTime local times are wall clock already; UTC ('Z') becomes KST."""
+    try:
+        moment = datetime.fromisoformat(value[:19])
+    except (TypeError, ValueError):
+        return None
+    if moment.year < 1990 or moment.year > 2030:
+        return None
+    if offset == "Z":
+        moment = moment.replace(tzinfo=timezone.utc).astimezone(KST).replace(tzinfo=None)
+    return moment.isoformat(timespec="seconds")
+
+
+def name_time(rel):
+    for match in NAME_DATE.finditer(rel.rsplit("/", 1)[-1]):
+        year, month, day, hh, mm, ss = match.groups()
+        try:
+            moment = datetime(int(year), int(month), int(day), int(hh or 12), int(mm or 0), int(ss or 0))
+        except ValueError:
+            continue
+        if 1990 <= moment.year <= 2030:
+            return moment.isoformat(timespec="seconds")
+    return None
+
+
+def pick_date(rel, meta, sidecar):
+    if meta.get("taken") and (value := local_time(meta["taken"], meta.get("offset"))):
+        return value, "exif" if meta.get("kind") == "photo" else "video"
+    if sidecar and sidecar.get("taken"):
+        return datetime.fromtimestamp(sidecar["taken"], KST).replace(tzinfo=None).isoformat(timespec="seconds"), "takeout"
+    folder = FOLDER.match(rel)
+    if (value := name_time(rel)) and (not folder or value[:7] == f"{folder[1]}-{folder[2]}"):
+        return value, "filename"
+    if folder:
+        return f"{folder[1]}-{folder[2]}-01T00:00:00", "folder"
+    return datetime.fromtimestamp(meta.get("mtime") or 0, KST).replace(tzinfo=None).isoformat(timespec="seconds"), "mtime"
+
+
+def sidecar_index(path):
+    """Map 'dir/filename' → Takeout sidecar."""
+    found = {}
+    pattern = re.compile(r"^(.+?\.(?:jpe?g|heic|heif|png|webp|gif|mp4|mov|m4v|3gp|tiff?))", re.I)
+    for entry in lines(path):
+        rel = nfc(entry.get("rel"))
+        folder, _, name = rel.rpartition("/")
+        keys = []
+        if match := pattern.match(name):
+            keys.append(match[1])
+        if entry.get("title"):
+            keys.append(nfc(entry["title"]))
+        for key in keys:
+            found.setdefault(f"{folder}/{key}".lower(), entry)
+    return found
+
+
+# Places -------------------------------------------------------------------
+def hangul_name(alternates, endings):
+    names = [n for n in alternates.split(",") if HANGUL.search(n) and not re.search(r"[A-Za-z]", n)]
+    preferred = [n for n in names if n.endswith(endings)]
+    pool = preferred or names
+    return min(pool, key=len) if pool else None
+
+
+class Geocoder:
+    """Nearest named place from GeoNames files; nothing leaves the machine."""
+
+    def __init__(self, folder):
+        folder = Path(folder)
+        self.kr_adm2 = {}
+        kr_points, kr_rows = [], []
+        with open(folder / "KR.txt", encoding="utf-8") as stream:
+            for line in stream:
+                f = line.rstrip("\n").split("\t")
+                name, alternates, lat, lon, cls, code, admin1, admin2 = f[1], f[3], float(f[4]), float(f[5]), f[6], f[7], f[10], f[11]
+                if code == "ADM2" and (ko := hangul_name(alternates, ("시", "군", "구"))):
+                    self.kr_adm2[(admin1, admin2)] = ko
+                if cls == "P" and code in ("PPL", "PPLX", "PPLA", "PPLA2", "PPLA3", "PPLA4", "PPLL", "PPLC") and \
+                        (ko := hangul_name(alternates, ("동", "리", "읍", "면", "가"))):
+                    kr_points.append((lat, lon))
+                    kr_rows.append((ko, admin1, admin2))
+        self.kr = (np.radians(np.array(kr_points)), kr_rows)
+        world_points, world_rows = [], []
+        admin1 = {}
+        with open(folder / "admin1CodesASCII.txt", encoding="utf-8") as stream:
+            for line in stream:
+                f = line.rstrip("\n").split("\t")
+                admin1[f[0]] = f[1]
+        countries = {}
+        with open(folder / "countryInfo.txt", encoding="utf-8") as stream:
+            for line in stream:
+                if not line.startswith("#"):
+                    f = line.split("\t")
+                    countries[f[0]] = f[4]
+        with open(folder / "cities500.txt", encoding="utf-8") as stream:
+            for line in stream:
+                f = line.rstrip("\n").split("\t")
+                if int(f[14] or 0) < 1000 and f[8] != "KR":
+                    continue
+                city = hangul_name(f[3], ("시", "군", "구")) or f[2] or f[1]
+                country = COUNTRIES_KO.get(f[8]) or countries.get(f[8], f[8])
+                region = REGIONS_KR.get(f[10]) if f[8] == "KR" else admin1.get(f"{f[8]}.{f[10]}", "")
+                world_points.append((float(f[4]), float(f[5])))
+                world_rows.append((f[8], country, region or "", city))
+        self.world = (np.radians(np.array(world_points)), world_rows)
+
+    @staticmethod
+    def nearest(table, lat, lon):
+        points, rows = table
+        la, lo = math.radians(lat), math.radians(lon)
+        d = np.sin((points[:, 0] - la) / 2) ** 2 + np.cos(la) * np.cos(points[:, 0]) * np.sin((points[:, 1] - lo) / 2) ** 2
+        index = int(np.argmin(d))
+        return rows[index], 2 * 6371 * math.asin(math.sqrt(d[index]))
+
+    def lookup(self, lat, lon):
+        (code, country, region, city), km = self.nearest(self.world, lat, lon)
+        if km > 80:
+            return (country if km < 300 else "알 수 없는 곳", "", "", "")
+        if code != "KR":
+            return (country, region, city, "")
+        (local, admin1, admin2), local_km = self.nearest(self.kr, lat, lon)
+        region = REGIONS_KR.get(admin1, region)
+        city = self.kr_adm2.get((admin1, admin2), city)
+        return (country, region, city, local if local_km < 4 else "")
+
+
+def fill_by_time(assets):
+    """Give undated-place assets the place of the closest located asset on the same day (≤ 2 h)."""
+    by_day = defaultdict(list)
+    for asset in assets.values():
+        by_day[asset["day"]].append(asset)
+    filled = 0
+    for items in by_day.values():
+        located = [(datetime.fromisoformat(a["taken"]), a) for a in items if a.get("lat") is not None]
+        if not located:
+            continue
+        for asset in items:
+            if asset.get("lat") is not None or asset["date_source"] in ("folder", "mtime"):
+                continue
+            moment = datetime.fromisoformat(asset["taken"])
+            gap, near = min(((abs((moment - t).total_seconds()), a) for t, a in located), key=lambda x: x[0])
+            if gap <= 7200:
+                asset["lat"], asset["lon"], asset["gps_source"] = near["lat"], near["lon"], "nearby"
+                filled += 1
+    return filled
+
+
+# Faces --------------------------------------------------------------------
+def chinese_whispers(vectors, threshold, k=30, rounds=25, seed=7):
+    count = len(vectors)
+    neighbours = []
+    for start in range(0, count, 1024):
+        block = vectors[start:start + 1024] @ vectors.T
+        for row, sims in enumerate(block):
+            index = np.argpartition(-sims, min(k, count - 1))[:k + 1]
+            neighbours.append([(int(j), float(sims[j])) for j in index if j != start + row and sims[j] >= threshold])
+    labels = list(range(count))
+    order = list(range(count))
+    rng = random.Random(seed)
+    for _ in range(rounds):
+        rng.shuffle(order)
+        changed = 0
+        for node in order:
+            if not neighbours[node]:
+                continue
+            weight = defaultdict(float)
+            for other, sim in neighbours[node]:
+                weight[labels[other]] += sim
+            best = max(weight.items(), key=lambda x: x[1])[0]
+            if best != labels[node]:
+                labels[node] = best
+                changed += 1
+        if changed < count * 0.001:
+            break
+    return labels
+
+
+def main():
+    parser = ArgumentParser()
+    for name in ("work", "videos", "tags", "people", "people-config", "geonames", "root", "db"):
+        parser.add_argument("--" + name, required=name not in ("videos", "tags", "people", "people-config"))
+    parser.add_argument("--threshold", type=float, default=0.5)
+    parser.add_argument("--min-person", type=int, default=6)
+    args = parser.parse_args()
+    work = Path(args.work)
+
+    # Assets
+    assets = {}
+    def add(meta):
+        if not meta.get("rel"):
+            return
+        current = assets.get(meta["id"])
+        if current is None or (current.get("stub") and not meta.get("stub")):
+            assets[meta["id"]] = dict(meta)
+    for meta in lines(work / "media.jsonl"):
+        if meta.get("stub") == "vid":
+            continue
+        add(meta)
+    for meta in lines(args.videos):
+        meta["kind"] = "video"
+        add(meta)
+    sidecars = sidecar_index(work / "sidecars.jsonl")
+    thumbs, previews = work / "thumbs", work / "previews"
+    for identifier, meta in assets.items():
+        rel = nfc(meta["rel"])
+        sidecar = sidecars.get(rel.lower())
+        meta["taken"], meta["date_source"] = pick_date(rel, meta, sidecar)
+        meta["day"] = meta["taken"][:10]
+        if meta.get("lat") is not None:
+            meta["gps_source"] = "exif" if meta["kind"] == "photo" else "video"
+        elif sidecar and sidecar.get("lat"):
+            meta["lat"], meta["lon"], meta["gps_source"] = sidecar["lat"], sidecar["lon"], "takeout"
+        meta["thumb"] = int((thumbs / identifier[:2] / f"{identifier}.jpg").is_file() or bool(meta.get("poster")))
+        meta["preview"] = int((previews / identifier[:2] / f"{identifier}.jpg").is_file())
+    nearby = fill_by_time(assets)
+    print("assets", len(assets), "places filled by time", nearby, flush=True)
+
+    geocoder = Geocoder(args.geonames)
+    places = {}
+    for meta in assets.values():
+        if meta.get("lat") is None:
+            continue
+        key = geocoder.lookup(meta["lat"], meta["lon"])
+        places.setdefault(key, [])
+        places[key].append(meta)
+    print("places", len(places), flush=True)
+
+    # Faces
+    latest = {}
+    for entry in lines(work / "faces.jsonl"):
+        if entry["id"] in assets:
+            latest[entry["face"]] = entry  # a resumed run may write the same face again
+    faces = list(latest.values())
+    vectors = [np.frombuffer(base64.b64decode(f["emb"]), dtype=np.float16).astype(np.float32) for f in faces]
+    matrix = np.stack(vectors) if vectors else np.zeros((0, 512), np.float32)
+    matrix /= np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-9
+    good = np.array([f["score"] >= 0.65 and f["size"] >= 36 for f in faces], dtype=bool)
+    print("faces", len(faces), "clustered", int(good.sum()), flush=True)
+    labels = chinese_whispers(matrix[good], args.threshold)
+    good_index = np.flatnonzero(good)
+    clusters = defaultdict(list)
+    for position, label in zip(good_index, labels):
+        clusters[label].append(int(position))
+    persons = [members for members in clusters.values() if len(members) >= args.min_person]
+    persons.sort(key=len, reverse=True)
+    person_of = {}
+    centroids = []
+    for number, members in enumerate(persons):
+        for position in members:
+            person_of[position] = number
+        centroid = matrix[members].mean(axis=0)
+        centroids.append(centroid / np.linalg.norm(centroid))
+    if centroids:
+        centroids = np.stack(centroids)
+        rest = [i for i in range(len(faces)) if i not in person_of]
+        if rest:
+            sims = matrix[rest] @ centroids.T
+            for position, row in zip(rest, sims):
+                best = int(np.argmax(row))
+                if row[best] >= args.threshold + 0.05:
+                    person_of[position] = best
+    print("persons", len(persons), "assigned faces", len(person_of), flush=True)
+
+    # Tags carried from the old folders and Memory Reel
+    tags = defaultdict(set)
+    if args.tags:
+        carry = json.loads(Path(args.tags).read_text(encoding="utf-8"))
+        by_rel = {nfc(m["rel"]): i for i, m in assets.items()}
+        for field, source in (("memory_reel_tags", "memory-reel"), ("folder_events", "folder")):
+            for rel, names in carry.get(field, {}).items():
+                if (identifier := by_rel.get(nfc(rel))):
+                    for name in names:
+                        tags[identifier].add((nfc(name), source))
+    births = {}
+    if args.people and Path(args.people).is_file():
+        births = {nfc(p["name"]): p.get("birth") for p in json.loads(Path(args.people).read_text(encoding="utf-8"))}
+
+    # Suggest names: a person tag names the cluster that appears in most of its photos.
+    config = {}
+    if args.people_config:
+        config = json.loads(Path(args.people_config).read_text(encoding="utf-8"))
+    person_tags = {nfc(tag): nfc(name) for tag, name in config.get("aliases", {}).items()}
+    assets_of = defaultdict(set)
+    for position, number in person_of.items():
+        assets_of[number].add(faces[position]["id"])
+    tagged = defaultdict(set)
+    for identifier, names in tags.items():
+        for name, _ in names:
+            if name in person_tags:
+                tagged[person_tags[name]].add(identifier)
+    names = {}
+    for name, ids in tagged.items():
+        scored = []
+        for number, own in assets_of.items():
+            hits = len(own & ids)
+            if hits >= 5 and hits / len(own) >= 0.5:
+                scored.append((hits, number))
+        for hits, number in sorted(scored, reverse=True):
+            if number not in names:
+                names[number] = name
+    print("named clusters", Counter(names.values()), flush=True)
+
+    # Write
+    db = Path(args.db)
+    if db.exists():
+        db.unlink()
+    conn = sqlite3.connect(db)
+    conn.executescript(SCHEMA)
+    with conn:
+        conn.executemany("INSERT INTO meta VALUES (?, ?)", [
+            ("root", args.root), ("built", datetime.now(KST).isoformat(timespec="minutes")),
+            ("face_model", "InsightFace buffalo_l (SCRFD + ArcFace)"), ("threshold", str(args.threshold))])
+        place_ids = {}
+        for key, members in places.items():
+            lat = sum(m["lat"] for m in members) / len(members)
+            lon = sum(m["lon"] for m in members) / len(members)
+            place_ids[key] = conn.execute("INSERT INTO places(country, region, city, local, lat, lon) VALUES (?,?,?,?,?,?)",
+                                          (*key, lat, lon)).lastrowid
+            for meta in members:
+                meta["place_id"] = place_ids[key]
+        conn.executemany("""INSERT OR IGNORE INTO assets(id, kind, rel, size, mtime, taken, day, date_source, width, height,
+                duration, lat, lon, gps_source, place_id, camera, thumb, preview)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", [
+            (i, m["kind"], m["rel"], m.get("size") or 0, m.get("mtime") or 0, m["taken"], m["day"], m["date_source"],
+             m.get("width"), m.get("height"), m.get("duration"), m.get("lat"), m.get("lon"), m.get("gps_source"),
+             m.get("place_id"), m.get("camera"), m["thumb"], m["preview"]) for i, m in assets.items()])
+        person_ids = {}
+        merged = {}
+        for number in range(len(persons)):
+            name = names.get(number)
+            if name and name in merged:
+                person_ids[number] = merged[name]
+                continue
+            members = [p for p, n in person_of.items() if n == number]
+            cover = max(members, key=lambda p: faces[p]["score"] * min(faces[p]["size"], 160))
+            person_ids[number] = conn.execute(
+                "INSERT INTO persons(name, confirmed, birth, cover) VALUES (?, 0, ?, ?)",
+                (name or f"인물 {number + 1}", births.get(name) if name else None, faces[cover]["face"])).lastrowid
+            if name:
+                merged[name] = person_ids[number]
+        conn.executemany("INSERT OR IGNORE INTO faces(face, asset_id, person_id, box, score, size) VALUES (?,?,?,?,?,?)", [
+            (f["face"], f["id"], person_ids.get(person_of.get(p)) if p in person_of else None,
+             json.dumps(f["box"]), f["score"], f["size"]) for p, f in enumerate(faces)])
+        conn.executemany("INSERT OR IGNORE INTO asset_tags VALUES (?, ?, ?)",
+                         [(i, name, source) for i, names_ in tags.items() for name, source in names_])
+        for group, members in config.get("groups", {}).items():
+            members = [nfc(m) for m in members]
+            group_id = conn.execute("INSERT INTO person_groups(name) VALUES (?)", (group,)).lastrowid
+            conn.executemany("INSERT INTO group_members VALUES (?, ?)",
+                             [(group_id, merged[m]) for m in members if m in merged])
+    conn.execute("VACUUM")
+    conn.close()
+    print("built", db, flush=True)
+
+
+if __name__ == "__main__":
+    main()

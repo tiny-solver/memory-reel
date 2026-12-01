@@ -18,7 +18,7 @@ import subprocess
 import threading
 from urllib.parse import parse_qs, urlsplit
 
-from . import catalog, people, research_faces, videos
+from . import archive, catalog, people, research_faces, videos
 from .render import open_photo, render
 from .web_media import send_media
 
@@ -28,7 +28,9 @@ MAX_SHOTS = 200
 PHOTO_ID = re.compile(r"[a-f0-9]{20}")
 JOB_ID = re.compile(r"[a-f0-9]{24}")
 ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
-          "/app.js": ("app.js", "text/javascript")}
+          "/app.js": ("app.js", "text/javascript"), "/library": ("library.html", "text/html"),
+          "/library.css": ("library.css", "text/css"), "/library.js": ("library.js", "text/javascript")}
+IMAGE_CACHE = "private, max-age=604800"
 
 
 @lru_cache(maxsize=120)
@@ -130,6 +132,40 @@ class Studio:
                                          "title": picture["title"], "tags": picture["tags"]}
         with closing(catalog.open_catalog(self.db)):
             pass
+        self.archive = archive.Archive(self.db.parent / "archive.sqlite3")
+        self.archive_files = self.db.parent / "archive"
+
+    def library_file(self, folder, name, pattern):
+        if not pattern.fullmatch(name):
+            raise ValueError("자료 번호가 올바르지 않습니다.")
+        path = self.archive_files / folder / name[:2] / f"{name}.jpg"
+        return path.read_bytes() if path.is_file() else None
+
+    def library_original(self, identifier):
+        row = self.archive.asset_row(identifier)
+        root = Path(self.archive.root() or "/").resolve()
+        path = (root / row["rel"]).resolve(strict=True)
+        if not path.is_relative_to(root) or not path.is_file():
+            raise FileNotFoundError("원본 파일을 찾을 수 없습니다.")
+        return row, path
+
+    def library_thumb(self, identifier, width):
+        folder = "previews" if width > 600 else "thumbs"
+        if data := self.library_file(folder, identifier, archive.ASSET_ID):
+            return data
+        if folder == "previews" and (data := self.library_file("thumbs", identifier, archive.ASSET_ID)):
+            row = self.archive.asset_row(identifier)
+            if row["kind"] == "video":
+                return data
+        row, path = self.library_original(identifier)
+        if row["kind"] == "video":
+            return video_poster(path, path.stat().st_mtime_ns)
+        return thumbnail(path, path.stat().st_mtime_ns, width)
+
+    def library_summary(self):
+        if not self.archive.ready():
+            return {"ready": False, "token": self.token}
+        return {"ready": True, "token": self.token, **self.archive.summary()}
 
     def face_models_ready(self):
         try:
@@ -459,11 +495,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
-    def send_data(self, data, kind, status=HTTPStatus.OK):
+    def send_data(self, data, kind, status=HTTPStatus.OK, cache="no-store"):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -499,7 +535,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(data, dict):
                     raise ValueError("요청을 읽지 못했습니다.")
                 routes = {"/api/index": studio.scan, "/api/tag": studio.tag,
-                          "/api/render": studio.start_render, "/api/person-search": studio.face_search}
+                          "/api/render": studio.start_render, "/api/person-search": studio.face_search,
+                          "/api/library/person": studio.archive.edit_person, "/api/library/merge": studio.archive.merge,
+                          "/api/library/group": studio.archive.edit_group, "/api/library/face": studio.archive.move_face}
                 if path not in routes:
                     raise FileNotFoundError()
                 self.send_json(routes[path](data))
@@ -508,6 +546,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_data((WEB / filename).read_bytes(), f"{kind}; charset=utf-8")
             elif path == "/sample.mp4":
                 self.send_video(WEB / "demo" / "sample.mp4", False)
+            elif path.startswith("/api/library/"):
+                self.library_get(studio, path.removeprefix("/api/library/"), query)
             elif path == "/api/workspace":
                 self.send_json(studio.workspace())
             elif path == "/api/photos":
@@ -542,6 +582,38 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": str(error) or "사진이나 파일을 찾을 수 없습니다."}, HTTPStatus.NOT_FOUND)
         except (*people.IMAGE_ERRORS, RuntimeError, sqlite3.Error) as error:
             self.send_json({"error": str(error)}, HTTPStatus.BAD_REQUEST)
+
+    def library_get(self, studio, path, query):
+        lib = studio.archive
+        pages = {"summary": studio.library_summary, "people": lib.people, "places": lib.places, "albums": lib.albums,
+                 "timeline": lambda: lib.timeline(query), "month": lambda: lib.month_cursor(query)}
+        if path in pages:
+            if path != "summary" and not lib.ready():
+                raise FileNotFoundError("아직 새 색인이 없습니다.")
+            self.send_json(pages[path]())
+        elif link := re.fullmatch(r"(thumb|preview)/([a-f0-9]{20})", path):
+            self.send_data(studio.library_thumb(link[2], 1600 if link[1] == "preview" else 480), "image/jpeg",
+                           cache=IMAGE_CACHE)
+        elif link := re.fullmatch(r"face/([a-f0-9]{20}-\d{1,3})", path):
+            data = studio.library_file("faces", link[1], archive.FACE_ID)
+            if data is None:
+                raise FileNotFoundError("얼굴 사진을 찾을 수 없습니다.")
+            self.send_data(data, "image/jpeg", cache=IMAGE_CACHE)
+        elif link := re.fullmatch(r"asset/([a-f0-9]{20})", path):
+            self.send_json(lib.asset(link[1]))
+        elif link := re.fullmatch(r"video/([a-f0-9]{20})", path):
+            row, video = studio.library_original(link[1])
+            content_type = videos.TYPES.get(video.suffix.lower())
+            if row["kind"] != "video" or content_type is None:
+                raise FileNotFoundError("재생할 수 있는 동영상이 아닙니다.")
+            send_media(self, video, content_type)
+        elif link := re.fullmatch(r"original/([a-f0-9]{20})", path):
+            row, picture = studio.library_original(link[1])
+            if row["kind"] != "photo":
+                raise FileNotFoundError("사진이 아닙니다.")
+            self.send_data(thumbnail(picture, picture.stat().st_mtime_ns, 3000), "image/jpeg")
+        else:
+            raise FileNotFoundError()
 
     def send_video(self, path, download):
         send_media(self, path, "video/mp4", download="memory-reel.mp4" if download else None)
