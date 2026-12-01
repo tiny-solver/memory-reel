@@ -60,6 +60,22 @@ memory-reel render memories.plan.json --out time-capsule.mp4
 
 - **Build an album you can retrieve again.** After reviewing the pictures, run `memory-reel tag "friends" FIRST_ID SECOND_ID` to save that selection locally. Later, `sample --tag "friends" --out friends.plan.json` recalls it. Repeat the tag command as you confirm photographs from more dates.
 
+## Tidy a photo library
+
+Sort a photo library into date folders without deleting anything. Duplicate copies move to a separate folder, and originals go into `YEAR/YEAR-MONTH` folders by the [photo library rules](docs/photo-rules.md).
+
+```sh
+memory-reel tidy plan "/Volumes/Family/Photos" --quarantine "/Volumes/Family/quarantine" \
+  --out tidy.plan.json --sheet tidy-review.jpg
+memory-reel tidy apply tidy.plan.json
+memory-reel tidy undo "/Volumes/Family/quarantine/정리-2026-12-02/manifest-20261202T101500.jsonl"
+```
+
+- **`plan` moves nothing.** It writes counts per action and a preview sheet of duplicate groups. Check them before you run `apply`. `--quarantine` is the folder that receives duplicate copies. Put it on the same disk as the library, outside the library itself.
+- **Duplicates.** Files with identical contents, and recompressed or resized copies of the same shot, go to the quarantine. The copy with the most pixels stays. Rotated copies and groups with different capture times are listed in the plan's `review` list and shown first on the preview sheet. Each file in those groups still moves into its date folder. Open the preview sheet, choose the copy to keep, and move the others to the quarantine yourself.
+- **Dates.** The date comes from the capture time stored in the photo (EXIF) or video, the `.json` file included when you export photos from Google (Google Takeout), the file name, or the old folder name, in that order. Files without a date go to `날짜확인/` ("check date") at the top of the library, keeping their old path, such as `날짜확인/Downloads/photo.jpg`. Small files that belong to a photo, such as edit records and the short video of a Live Photo, move with it.
+- **Undo.** `apply` writes a manifest, a list of every file it moved, and `undo` reads it to put the files back. When an old folder disappears, its name is saved in `folder-tags-*.json` next to the manifest, so that you can turn it into an album or a tag.
+
 ## Find the same people across different days
 
 People search is an opt-in local feature. Install its dependencies, then download the pinned detector and recognition models once.
