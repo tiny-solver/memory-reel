@@ -65,7 +65,7 @@ img { display: block; max-width: 100%; }
 .magnifier { width: 12px; height: 12px; border: 1.5px solid #697566; border-radius: 50%; position: relative; flex: 0 0 12px; }
 .magnifier::after { content: ""; width: 5px; border-bottom: 1.5px solid #697566; position: absolute; right: -4px; bottom: -2px; transform: rotate(45deg); }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border-radius: 8px; border: 1px solid transparent; padding: 0 15px; white-space: nowrap; text-decoration: none; font-size: 13px; font-weight: 760; }
-.line { background: var(--white); border-color: var(--rule); }
+.line { background: var(--white); border-color: var(--rule); color: var(--ink); }
 .line:hover { border-color: #84927a; }
 .primary { background: var(--moss); color: var(--ink); }
 .primary:not(:disabled):hover { background: #d1e085; border-color: #b3c574; }
