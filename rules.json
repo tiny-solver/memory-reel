@@ -14,7 +14,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#one-original",
-   "enforce": "—"
+   "enforce": "src/memory_reel/tidy.py destination · tests/test_tidy.py"
   },
   {
    "id": "date-evidence",
@@ -24,7 +24,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#date-evidence",
-   "enforce": "—"
+   "enforce": "src/memory_reel/tidy.py read_file · usable · tests/test_tidy.py"
   },
   {
    "id": "sidecars-follow",
@@ -34,7 +34,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#sidecars-follow",
-   "enforce": "—"
+   "enforce": "src/memory_reel/tidy.py library · tests/test_tidy.py"
   },
   {
    "id": "name-collision",
@@ -44,7 +44,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#name-collision",
-   "enforce": "—"
+   "enforce": "src/memory_reel/tidy.py plan(같은 이름 · quick_hash) · tests/test_tidy.py"
   },
   {
    "id": "never-delete",
@@ -54,7 +54,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#never-delete",
-   "enforce": "—"
+   "enforce": "src/memory_reel/tidy.py apply(os.rename 만) · tests/test_tidy.py"
   },
   {
    "id": "manifest-undo",
@@ -64,7 +64,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#manifest-undo",
-   "enforce": "—"
+   "enforce": "src/memory_reel/tidy.py apply · undo · tests/test_tidy.py"
   },
   {
    "id": "plan-then-apply",
@@ -74,7 +74,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#plan-then-apply",
-   "enforce": "—"
+   "enforce": "memory-reel tidy plan → apply · tests/test_tidy.py"
   },
   {
    "id": "lossless-fix",
@@ -94,7 +94,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#dup-kinds",
-   "enforce": "—"
+   "enforce": "src/memory_reel/tidy.py duplicate_groups · tests/test_tidy.py"
   },
   {
    "id": "keep-best",
@@ -104,7 +104,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#keep-best",
-   "enforce": "—"
+   "enforce": "src/memory_reel/tidy.py best · tests/test_tidy.py"
   },
   {
    "id": "upright-check",
@@ -124,7 +124,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#human-review",
-   "enforce": "—"
+   "enforce": "src/memory_reel/tidy.py plan review(회전 · 촬영 시각 다름) · tests/test_tidy.py"
   },
   {
    "id": "groups-not-folders",
@@ -134,7 +134,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#groups-not-folders",
-   "enforce": "—"
+   "enforce": "src/memory_reel/tidy.py apply folder-tags-*.json · tests/test_tidy.py"
   },
   {
    "id": "album-name",

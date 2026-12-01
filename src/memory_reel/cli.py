@@ -146,6 +146,21 @@ def parser():
     reviewed.add_argument("--font", type=Path)
     reviewed.add_argument("--force", action="store_true")
 
+    tidy_cmd = commands.add_parser("tidy", help="Move duplicates aside and file originals into date folders.")
+    tidy_actions = tidy_cmd.add_subparsers(dest="tidy_command", required=True)
+    tidy_plan = tidy_actions.add_parser("plan", help="Read a library and write what would move. Moves nothing.")
+    tidy_plan.add_argument("root", type=Path)
+    tidy_plan.add_argument("--quarantine", type=Path, required=True,
+                           help="A folder outside the library, on the same disk, for moved-aside files.")
+    tidy_plan.add_argument("--out", type=Path, required=True, help="Where to write the plan JSON.")
+    tidy_plan.add_argument("--sheet", type=Path, help="Write a preview sheet of duplicate and review groups.")
+    tidy_plan.add_argument("--timezone", help="IANA time zone for video and Takeout times. Defaults to this computer's.")
+    tidy_plan.add_argument("--workers", type=positive, default=min(8, os.cpu_count() or 4))
+    tidy_apply = tidy_actions.add_parser("apply", help="Move files as a reviewed plan says and write a manifest.")
+    tidy_apply.add_argument("plan", type=Path)
+    tidy_undo = tidy_actions.add_parser("undo", help="Put files back from one or more manifests.")
+    tidy_undo.add_argument("manifests", nargs="+", type=Path)
+
     studio = commands.add_parser("studio", help="Open a local photo library and reel editor.")
     studio.add_argument("--port", type=int, default=8765, help="Loopback-only HTTP port.")
     studio.add_argument("--people-db", type=Path, help="Reuse a local YuNet + SFace face index.")
@@ -342,7 +357,23 @@ def run_synology(args):
                                     limit=args.limit, per_year=args.per_year, workers=args.workers)
 
 
+def run_tidy(args):
+    from . import tidy
+
+    if args.tidy_command == "plan":
+        if re.fullmatch(r"\d{4}(-\d{2})?", args.root.resolve().name):
+            raise ValueError("Give the library's top folder, not a year or month folder inside it.")
+        result = tidy.plan(args.root, args.quarantine, timezone_name=args.timezone, workers=args.workers,
+                           sheet=args.sheet)
+        return tidy.save(result, args.out)
+    if args.tidy_command == "apply":
+        return tidy.apply(tidy.load(args.plan))
+    return tidy.undo(args.manifests)
+
+
 def run(args):
+    if args.command == "tidy":
+        return run_tidy(args)
     if args.command == "synology":
         return run_synology(args)
     if args.command == "people":
