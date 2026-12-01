@@ -1,0 +1,73 @@
+from contextlib import closing
+from pathlib import Path
+import tempfile
+import unittest
+
+from memory_reel import archive
+
+
+def make(path):
+    with closing(archive.connect(path, create=True)) as conn, conn:
+        conn.execute("INSERT INTO meta VALUES ('root', '/photos')")
+        conn.execute("INSERT INTO places VALUES (1, '대한민국', '서울', '서초구', '서초2동', 37.4, 127.0)")
+        conn.execute("INSERT INTO places VALUES (2, '베트남', 'Da Nang', '다낭', '', 16.0, 108.2)")
+        rows = [("a" * 20, "photo", "2024/2024-01/a.jpg", "2024-01-02T10:00:00", 1),
+                ("b" * 20, "photo", "2024/2024-01/b.jpg", "2024-01-05T10:00:00", None),
+                ("c" * 20, "video", "2025/2025-12/c.mov", "2025-12-03T09:00:00", 2),
+                ("d" * 20, "photo", "2025/2025-12/d.jpg", "2025-12-04T09:00:00", 2)]
+        for identifier, kind, rel, taken, place in rows:
+            conn.execute("""INSERT INTO assets(id, kind, rel, size, mtime, taken, day, date_source, place_id, thumb)
+                            VALUES (?,?,?,?,?,?,?,?,?,1)""", (identifier, kind, rel, 1, 1, taken, taken[:10], "exif", place))
+        conn.execute("INSERT INTO persons(id, name, confirmed) VALUES (1, '최윤슬', 0), (2, '인물 2', 0), (3, '인물 3', 0)")
+        faces = [("a" * 20, 1), ("b" * 20, 1), ("b" * 20, 2), ("d" * 20, 3)]
+        for number, (identifier, person) in enumerate(faces, 1):
+            conn.execute("INSERT INTO faces VALUES (?,?,?,?,?,?)", (f"{identifier}-{number}", identifier, person, "[0,0,1,1]", .9, 80))
+        conn.execute("INSERT INTO person_groups(id, name) VALUES (1, '가족')")
+        conn.execute("INSERT INTO group_members VALUES (1, 1), (1, 2)")
+        conn.execute("INSERT INTO asset_tags VALUES (?, '여행/2025.12.다낭', 'folder')", ("c" * 20,))
+        conn.execute("INSERT INTO asset_tags VALUES (?, '여행/2025.12.다낭/둘째날', 'folder')", ("d" * 20,))
+
+
+class ArchiveTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.path = Path(self.folder.name) / "archive.sqlite3"
+        make(self.path)
+        self.lib = archive.Archive(self.path)
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def ids(self, **query):
+        return [item["id"][0] for item in self.lib.timeline({k: [v] for k, v in query.items()})["items"]]
+
+    def test_timeline_filters(self):
+        self.assertEqual(self.ids(), ["d", "c", "b", "a"])
+        self.assertEqual(self.ids(person="1"), ["b", "a"])
+        self.assertEqual(self.ids(group="1"), ["b", "a"])
+        self.assertEqual(self.ids(group="1", together="1"), ["b"])
+        self.assertEqual(self.ids(tag="여행/2025.12.다낭"), ["d", "c"])
+        self.assertEqual(self.ids(country="베트남"), ["d", "c"])
+        self.assertEqual(self.ids(place="none"), ["b"])
+        self.assertEqual(self.ids(kind="video"), ["c"])
+
+    def test_month_jump_and_labels(self):
+        before = self.lib.month_cursor({"month": ["2024-01"]})["before"]
+        self.assertEqual(self.ids(before=before), ["b", "a"])
+        item = self.lib.timeline({})["items"][-1]
+        self.assertEqual(item["place"], "서초2동 · 서초구 · 서울")
+
+    def test_merge_rename_and_group(self):
+        self.lib.merge({"into": 1, "ids": [3]})
+        self.assertEqual(self.ids(person="1"), ["d", "b", "a"])
+        self.lib.edit_person({"id": 1, "name": "윤슬", "birth": "2019-09-30"})
+        person = next(p for p in self.lib.people()["people"] if p["id"] == 1)
+        self.assertEqual((person["name"], person["confirmed"], person["birth"]), ("윤슬", 1, "2019-09-30"))
+        made = self.lib.edit_group({"name": "내 딸", "members": [1]})
+        self.assertIn({"id": made["id"], "name": "내 딸", "members": [1]}, self.lib.people()["groups"])
+        with self.assertRaises(ValueError):
+            self.lib.edit_person({"id": 1, "birth": "작년"})
+
+
+if __name__ == "__main__":
+    unittest.main()
