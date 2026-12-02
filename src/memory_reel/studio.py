@@ -24,6 +24,7 @@ from .web_media import send_media
 
 WEB = Path(__file__).with_name("web")
 PAGE_SIZE = 24
+ARCHIVE_PAGE_SIZE = 48
 MAX_SHOTS = 200
 PHOTO_ID = re.compile(r"[a-f0-9]{20}")
 JOB_ID = re.compile(r"[a-f0-9]{24}")
@@ -206,10 +207,15 @@ class Studio:
                 SELECT DISTINCT substr(day,1,4) AS year FROM photos
                 UNION SELECT DISTINCT substr(day,1,4) FROM videos ORDER BY year DESC
             """)]
-        return {"token": self.token, "sources": sources, "tags": tags, "years": years,
+        ready = self.archive.ready()
+        if ready:
+            summary = self.archive.summary()
+            sources = [{"path": self.archive.root() or "", "cached": False, "count": summary["photos"] + summary["videos"]}]
+            tags, years = self.archive.desk_filters()
+        return {"token": self.token, "archive": ready, "sources": sources, "tags": tags, "years": years,
                 "demoTags": ["가족", "소율", "엄마", "아빠"],
                 "demoYears": sorted({x["day"][:4] for x in self.demo.values()}, reverse=True),
-                "demoCount": len(self.demo), "faceSearch": self.can_search_faces(),
+                "demoCount": len(self.demo), "faceSearch": not ready and self.can_search_faces(),
                 "timelinePeople": timeline_people(self.db.parent / "timeline-people.json"),
                 "faceEngine": ("SCRFD + ArcFace · 연구용" if self.research else "YuNet + SFace") if self.face_models_ready() else ""}
 
@@ -232,6 +238,8 @@ class Studio:
         kind = get("media", "photo")
         if kind not in {"all", "photo", "video"}:
             raise ValueError("자료 종류를 다시 선택해 주세요.")
+        if self.archive.ready():
+            return self.archive.desk_page(query, ARCHIVE_PAGE_SIZE)
         columns = "id,root,rel,label,day,date_source"
         selections = []
         if kind != "video":
@@ -282,6 +290,11 @@ class Studio:
             raise ValueError("사진 번호가 올바르지 않습니다.")
         if identifier in self.demo:
             return self.demo[identifier]
+        if self.archive.ready():
+            row = self.archive.asset_row(identifier)
+            if row["kind"] != "photo":
+                raise FileNotFoundError("사진이 아닙니다.")
+            return {**dict(row), "root": self.archive.root()}
         with closing(catalog.open_catalog(self.db)) as conn:
             row = conn.execute("SELECT * FROM photos WHERE id=?", (identifier,)).fetchone()
         if row is None:
@@ -291,6 +304,11 @@ class Studio:
     def recording(self, identifier):
         if not PHOTO_ID.fullmatch(identifier):
             raise ValueError("동영상 번호가 올바르지 않습니다.")
+        if self.archive.ready():
+            row, path = self.library_original(identifier)
+            if row["kind"] != "video":
+                raise FileNotFoundError("동영상이 아닙니다.")
+            return path
         with closing(catalog.open_catalog(self.db)) as conn:
             row = conn.execute("SELECT root,rel FROM videos WHERE id=?", (identifier,)).fetchone()
         if row is None:
@@ -298,6 +316,8 @@ class Studio:
         return original(row)
 
     def recording_poster(self, identifier):
+        if self.archive.ready():
+            return self.library_thumb(identifier, 520)
         video = self.recording(identifier)
         cover = self.db.parent / "recording-posters" / f"{identifier}.jpg"
         if cover.is_file() and not cover.is_symlink():
@@ -355,6 +375,8 @@ class Studio:
             raise ValueError("40자 이내의 태그 이름을 입력해 주세요.")
         if any(i in self.demo for i in ids):
             raise ValueError("내 보관함의 자료에 태그를 추가할 수 있습니다.")
+        if self.archive.ready():
+            return self.archive.tag_assets(label, ids)
         with closing(catalog.open_catalog(self.db)) as conn:
             return catalog.tag_media(conn, label, ids)
 
@@ -553,8 +575,13 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/photos":
                 self.send_json(studio.photos(query))
             elif path.startswith("/api/photo/"):
-                image = original(studio.photo(path.rsplit("/", 1)[-1]))
+                identifier = path.rsplit("/", 1)[-1]
+                row = studio.photo(identifier)
                 width = 1200 if query.get("full") == ["1"] else 520
+                if identifier not in studio.demo and studio.archive.ready():
+                    self.send_data(studio.library_thumb(identifier, width), "image/jpeg", cache=IMAGE_CACHE)
+                    return
+                image = original(row)
                 self.send_data(thumbnail(image, image.stat().st_mtime_ns, width), "image/jpeg")
             elif link := re.fullmatch(r"/api/recording/([a-f0-9]{20})(/poster)?", path):
                 if link[2]:

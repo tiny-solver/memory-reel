@@ -5,6 +5,7 @@ IDs come from file contents (size + first and last 64 KiB), so moving files keep
 """
 
 from contextlib import closing
+from pathlib import Path
 import re
 import sqlite3
 import unicodedata
@@ -71,10 +72,15 @@ CREATE INDEX IF NOT EXISTS asset_tags_name ON asset_tags(name);
 ASSET_ID = re.compile(r"[a-f0-9]{20}")
 FACE_ID = re.compile(r"[a-f0-9]{20}-\d{1,3}")
 PAGE = 120
+DESK_DATES = {"filename": "path", "folder": "path", "video": "video-metadata"}
 
 
 def nfc(text):
     return unicodedata.normalize("NFC", text or "")
+
+
+def fold(text):
+    return nfc(text).casefold()
 
 
 def connect(path, *, create=False):
@@ -204,6 +210,66 @@ class Archive:
         items = [item(r) for r in rows]
         cursor = rows[-1]["taken"] + rows[-1]["id"] if len(rows) == PAGE else None
         return {"total": sum(m["count"] for m in months), "months": months, "items": items, "next": cursor}
+
+    def desk_filters(self):
+        with self.open() as conn:
+            tags = [r[0] for r in conn.execute("SELECT DISTINCT name FROM asset_tags WHERE source<>'folder' ORDER BY name LIMIT 80")]
+            years = [r[0] for r in conn.execute("SELECT DISTINCT substr(day,1,4) AS y FROM assets ORDER BY y DESC")]
+        return tags, years
+
+    def desk_page(self, query, size):
+        """One page of the reel desk. `after` is the cursor of the last item already shown."""
+        get = lambda key: (query.get(key) or [""])[0]
+        chosen = {key: [get(key)] for key in ("tag", "year")}
+        chosen["kind"] = [{"all": "", "": "photo"}.get(get("media"), get("media"))]
+        where, params = self.filter_clause(chosen)
+        clauses = [where.removeprefix(" WHERE ")] if where else []
+        if text := fold(get("q").strip()[:180]):
+            clauses.append("""(instr(fold(a.rel), ?) > 0
+                OR a.id IN (SELECT asset_id FROM asset_tags WHERE instr(fold(name), ?) > 0)
+                OR a.id IN (SELECT f.asset_id FROM faces f JOIN persons n ON n.id=f.person_id
+                            WHERE n.hidden=0 AND instr(fold(n.name), ?) > 0))""")
+            params = [*params, text, text, text]
+        base = "FROM assets a" + (" WHERE " + " AND ".join(clauses) if clauses else "")
+        order, op = ("ASC", ">") if get("sort") == "oldest" else ("DESC", "<")
+        page, page_params = base, list(params)
+        if after := get("after"):
+            taken, _, identifier = after.rpartition("|")
+            if not taken or not ASSET_ID.fullmatch(identifier):
+                raise ValueError("목록을 새로고침해 주세요.")
+            page += (" AND " if clauses else " WHERE ") + f"(a.taken, a.id) {op} (?, ?)"
+            page_params += [taken, identifier]
+        with self.open() as conn:
+            conn.create_function("fold", 1, fold, deterministic=True)
+            total = conn.execute(f"SELECT count(*) {base}", params).fetchone()[0]
+            rows = conn.execute(f"SELECT a.* {page} ORDER BY a.taken {order}, a.id {order} LIMIT ?",
+                                (*page_params, size + 1)).fetchall()
+            more, rows = len(rows) > size, rows[:size]
+            tags = {}
+            for identifier, name in conn.execute(
+                    f"SELECT asset_id, name FROM asset_tags WHERE asset_id IN ({','.join('?' * len(rows))}) ORDER BY name",
+                    [r["id"] for r in rows]):
+                tags.setdefault(identifier, []).append(name)
+        items = []
+        for row in rows:
+            identifier, video = row["id"], row["kind"] == "video"
+            entry = {"id": identifier, "kind": row["kind"], "title": nfc(Path(row["rel"]).stem), "day": row["day"],
+                     "dateSource": DESK_DATES.get(row["date_source"], row["date_source"]), "tags": tags.get(identifier, []),
+                     "thumbnail": f"/api/{'recording' if video else 'photo'}/{identifier}" + ("/poster" if video else "")}
+            if video:
+                entry["stream"] = f"/api/recording/{identifier}"
+            items.append(entry)
+        return {"total": total, "items": items, "next": f"{rows[-1]['taken']}|{rows[-1]['id']}" if more else None}
+
+    def tag_assets(self, label, ids):
+        label = nfc(label.strip())
+        marks = ",".join("?" * len(ids))
+        with self.open() as conn, conn:
+            found = conn.execute(f"SELECT count(*) FROM assets WHERE id IN ({marks})", ids).fetchone()[0]
+            if found != len(ids):
+                raise ValueError("색인에 없는 자료가 있습니다. 목록을 새로고침해 주세요.")
+            conn.executemany("INSERT OR IGNORE INTO asset_tags VALUES (?, ?, 'studio')", [(i, label) for i in ids])
+        return {"tag": label, "photos": len(ids)}
 
     def month_cursor(self, query):
         """The cursor that starts a timeline at a chosen month."""

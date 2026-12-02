@@ -298,6 +298,8 @@ def keep_edits(conn, old_path):
             members = {mapped[m] for (m,) in old.execute("SELECT person_id FROM group_members WHERE group_id=?", (group,))
                        if m in mapped}
             conn.executemany("INSERT OR IGNORE INTO group_members VALUES (?, ?)", [(group_id, m) for m in members])
+    conn.executemany("""INSERT OR IGNORE INTO asset_tags SELECT id, ?, 'studio' FROM assets WHERE id=?""",
+                     old.execute("SELECT name, asset_id FROM asset_tags WHERE source='studio'").fetchall())
     old.close()
     print("kept edits from", old_path, "persons", len(mapped), "groups", len(groups), flush=True)
 
