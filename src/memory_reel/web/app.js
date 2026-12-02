@@ -16,6 +16,7 @@ const picture = (url, alt = "") => {
   img.alt = alt;
   img.src = url;
   img.loading = "lazy";
+  img.addEventListener("error", () => img.replaceWith(node("span", "no-preview", "미리보기 없음")), { once: true });
   return img;
 };
 const count = (n) => new Intl.NumberFormat("ko-KR").format(n);
@@ -23,6 +24,7 @@ const date = (value) => value ? value.replaceAll("-", ".") : "촬영일 미상";
 const dateSource = {
   exif: "사진에 기록된 촬영일", "video-metadata": "동영상에 기록된 촬영일",
   path: "파일명 또는 폴더의 날짜", mtime: "파일 수정일", demo: "샘플 촬영일",
+  takeout: "Google 포토에 기록된 촬영일",
 };
 const timelinePerson = () => (state.desk.timelinePeople || [])[$("timeline-person").value];
 
@@ -73,7 +75,8 @@ try { drafts = JSON.parse(localStorage.getItem(draftsKey)) || {}; } catch { /* a
 const state = { desk: null, space: "demo", source: "", tag: "", overview: null, photos: [], total: 0,
   requests: 0, faces: null, references: [], detail: null, rendering: false, index: false };
 const initialDraft = (title = "") => ({ title, width: "960", seconds: "2.5", photos: [] });
-const draft = () => drafts[state.space] ??= initialDraft();
+// The archive uses content IDs, so its draft is kept apart from one made with path IDs.
+const draft = () => drafts[state.space === "library" && state.desk.archive ? "archive" : state.space] ??= initialDraft();
 const save = () => {
   try { localStorage.setItem(draftsKey, JSON.stringify(drafts)); } catch { /* use the active tab */ }
 };
@@ -118,7 +121,8 @@ function renderSources() {
     sources.append(item);
   }
   $("nav-count").textContent = all.length ? count(all.reduce((total, s) => total + s.count, 0)) : "";
-  visible("refresh", all.length > 0);
+  visible("refresh", all.length > 0 && !state.desk.archive);
+  for (const el of document.querySelectorAll("[data-connect]")) el.hidden = Boolean(state.desk.archive);
 }
 
 function renderFilters() {
@@ -188,10 +192,12 @@ function changeSpace(space, source = "", tag = "", overview = null) {
 async function refreshPhotos(more = false) {
   const sequence = ++state.requests;
   const offset = more ? state.photos.length : 0;
+  $("more").disabled = true;
   try {
     const params = new URLSearchParams({ space: state.space, source: state.source,
       q: $("search").value.trim(), tag: state.tag, year: $("year").value,
       sort: $("sort").value, offset: String(offset) });
+    if (more && state.next) params.set("after", state.next);
     if (state.space === "library") params.set("media", $("media").value);
     let data;
     if (state.faces) {
@@ -205,19 +211,23 @@ async function refreshPhotos(more = false) {
     if (state.requests !== sequence) return false;
     state.photos = more ? [...state.photos, ...data.items] : data.items;
     state.total = data.total;
-    renderPhotos();
+    state.next = data.next;
+    renderPhotos(offset);
     return true;
   } catch (error) {
     if (state.requests === sequence) notify(error.message);
     return false;
+  } finally {
+    if (state.requests === sequence) $("more").disabled = false;
   }
 }
 
-function renderPhotos() {
+function renderPhotos(start = 0) {
   const grid = $("photo-grid");
   const timeline = state.space === "library";
   const kind = $("media").value;
   const byAge = Boolean(timeline && state.overview && !state.faces && timelinePerson()?.birth.length === 10);
+  if (byAge) start = 0;
   const sections = new Map();
   grid.classList.toggle("age-overview", byAge);
   const countLabel = state.faces ? "인물 후보 " : !timeline ? "샘플 사진 " :
@@ -228,7 +238,8 @@ function renderPhotos() {
   $("face-label").textContent = state.faces ? "기준 얼굴과 비슷한 사진 후보" :
     "기준 얼굴 " + state.references.length + "/3장";
   visible("more", state.photos.length < state.total);
-  grid.replaceChildren();
+  $("more").textContent = "더 보기 · " + count(state.photos.length) + " / " + count(state.total);
+  if (!start) grid.replaceChildren();
   if (!state.photos.length) {
     const empty = node("div", "empty");
     if (state.space === "library" && !state.desk.sources.length) {
@@ -240,8 +251,8 @@ function renderPhotos() {
     grid.append(empty);
   }
   const active = new Set(draft().photos.map((photo) => photo.id));
-  let previousSection;
-  for (const photo of state.photos) {
+  let previousSection = start ? state.photos[start - 1].day : undefined;
+  for (const photo of state.photos.slice(start)) {
     const section = byAge ? ageSection(photo.day, photo.dateSource) : null;
     const sectionKey = section ? "age-" + section.key : photo.day;
     if (timeline && sectionKey !== previousSection) {
@@ -563,7 +574,7 @@ $("media").addEventListener("change", () => {
   renderFilters();
   refreshPhotos();
 });
-$("timeline-person").addEventListener("change", renderPhotos);
+$("timeline-person").addEventListener("change", () => renderPhotos());
 $("full-timeline").addEventListener("click", (event) => {
   if (!state.overview?.full) return;
   event.preventDefault();
@@ -576,7 +587,7 @@ window.addEventListener("popstate", () => {
 $("more").addEventListener("click", () => refreshPhotos(true));
 $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(refreshPhotos, 160);
+  searchTimer = setTimeout(() => refreshPhotos(), 160);
 });
 $("search-form").addEventListener("submit", (event) => {
   event.preventDefault();

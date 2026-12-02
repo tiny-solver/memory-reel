@@ -51,6 +51,33 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(self.ids(place="none"), ["b"])
         self.assertEqual(self.ids(kind="video"), ["c"])
 
+    def test_desk_pages_reach_the_end_without_gaps(self):
+        for order, expected in (("newest", "dcba"), ("oldest", "abcd")):
+            # Equal capture times across a page boundary must not be skipped or repeated.
+            with closing(archive.connect(self.path)) as conn, conn:
+                conn.execute("UPDATE assets SET taken='2024-01-05T10:00:00', day='2024-01-05' WHERE id LIKE 'c%'")
+            seen, after = "", ""
+            while after is not None:
+                page = self.lib.desk_page({"media": ["all"], "sort": [order], "after": [after]}, 1)
+                self.assertEqual(page["total"], 4)
+                seen += "".join(i["id"][0] for i in page["items"])
+                after = page["next"]
+            self.assertEqual(seen, expected)
+
+    def test_desk_filters_and_tags(self):
+        desk = lambda **q: "".join(i["id"][0] for i in self.lib.desk_page({k: [v] for k, v in q.items()}, 9)["items"])
+        self.assertEqual(desk(media="video"), "c")
+        self.assertEqual(desk(media="all", q="person a"), "ba")
+        self.assertEqual(desk(media="all", q="바다", year="2025"), "dc")
+        self.assertEqual(desk(media="all", q="없는 말"), "")
+        self.lib.tag_assets("가족", ["a" * 20, "d" * 20])
+        self.assertEqual(desk(tag="가족"), "da")
+        self.assertIn("가족", self.lib.desk_filters()[0])
+        with self.assertRaises(ValueError):
+            self.lib.desk_page({"after": ["x"]}, 9)
+        with self.assertRaises(ValueError):
+            self.lib.tag_assets("가족", ["f" * 20])
+
     def test_month_jump_and_labels(self):
         before = self.lib.month_cursor({"month": ["2024-01"]})["before"]
         self.assertEqual(self.ids(before=before), ["b", "a"])
