@@ -548,8 +548,61 @@ function showBin(data, tabs) {
           el("button", { class: "btn danger", type: "button", disabled: !data.writable || !ripe.includes(t), title: ripe.includes(t) ? null : `${t.purgeFrom.slice(0, 10)}부터 영구 삭제할 수 있습니다`, text: "영구 삭제", onclick: () => purge([t], t.name) })))))) : el("p", { class: "empty", text: "휴지통이 비어 있습니다." }));
 }
 
+// Work done by the AI agent ----------------------------------------------
+const WORK_STATE = { todo: "대기", doing: "하는 중", done: "끝남", failed: "멈춤" };
+const when = (iso) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
+let workTimer;
+
+async function showWorkList() {
+  state.view = "work";
+  $("#months").hidden = true;
+  const { jobs } = await api("work");
+  setHeader("AI 작업", "대화로 시킨 일을 AI가 하고, 여기에는 과정과 결과가 보입니다");
+  $("#content").replaceChildren(jobs.length ? el("div", { class: "cards wide" }, jobs.map((j) =>
+    el("a", { class: "card", href: "#/work/" + j.name },
+      j.cover ? el("img", { src: thumb(j.cover), alt: "" }) : null,
+      el("div", {}, el("strong", { text: j.title }), el("small", { text: `${WORK_STATE[j.status]} · ${j.photos.toLocaleString()}장 · ${when(j.updated)}` }),
+        j.request ? el("p", { class: "ask", text: j.request }) : null)))) : el("p", { class: "empty", text: "아직 AI가 한 작업이 없습니다." }));
+}
+
+function drawWork(job) {
+  state.items = [];
+  state.next = null;
+  setHeader(job.title, `${WORK_STATE[job.status || "doing"]} · ${when(job.updated)}`, [el("a", { class: "btn", href: "#/work", text: "작업 목록" })]);
+  const groups = job.groups || [];
+  $("#content").replaceChildren(
+    ...(job.request ? [el("p", { class: "ask big", text: job.request })] : []),
+    ...(job.video ? [el("video", { class: "result", src: "/api/video/" + job.video, controls: true, playsinline: true, preload: "metadata" })] : []),
+    el("ol", { class: "steps" }, (job.steps || []).map((s) => el("li", { class: s.state }, el("strong", { text: s.name }), el("span", { text: WORK_STATE[s.state] }), el("small", { text: s.note || "" })))),
+    el("nav", { class: "jumps" }, groups.map((g, i) => el("button", { class: "btn", type: "button", text: `${g.title} ${g.items.length}`, onclick: () => document.getElementById("work-" + i).scrollIntoView({ behavior: "smooth" }) }))),
+    ...groups.flatMap((g, i) => [
+      el("h2", { class: "section-title", id: "work-" + i, text: `${g.title} · ${g.items.length}장` }),
+      g.note ? el("p", { class: "why", text: g.note }) : null,
+      el("div", { class: "grid reasons" }, g.items.map((item) => {
+        const index = state.items.push({ id: item.id, kind: item.kind || "photo", name: item.label || "", day: item.day || "2000-01-01" }) - 1;
+        return el("figure", {}, el("button", { class: "tile", type: "button", onclick: () => openViewer(index) },
+          el("img", { src: thumb(item.id), loading: "lazy", alt: item.label || "" })),
+          el("figcaption", {}, item.label ? el("strong", { text: item.label }) : null, el("small", { text: item.why || "" })));
+      }))].filter(Boolean)),
+    ...((job.log || []).length ? [el("details", { class: "log" }, el("summary", { text: "작업 기록" }), el("pre", { text: job.log.join("\n") }))] : []));
+}
+
+async function showWork(name) {
+  state.view = "work";
+  $("#months").hidden = true;
+  let shown = "";
+  const refresh = async () => {
+    const job = await api("work/" + name);
+    if (location.hash !== "#/work/" + name) return;
+    if (job.updated !== shown) { shown = job.updated; drawWork(job); }
+    workTimer = setTimeout(() => refresh().catch(() => {}), 3000);
+  };
+  await refresh();
+}
+
 // Routing ----------------------------------------------------------------
 async function route() {
+  clearTimeout(workTimer);
   closeViewer();
   state.birth = null;
   $("#subtitle").dataset.base = "";
@@ -564,6 +617,7 @@ async function route() {
     if (view === "place") { setNav("places"); return await showPlace(rest); }
     if (view === "albums") { setNav("albums"); return await showAlbums(); }
     if (view === "album") { setNav("albums"); return await showAlbum(rest.join("/")); }
+    if (view === "work") { setNav("work"); return rest[0] ? await showWork(rest[0]) : await showWorkList(); }
     if (view === "trash") { setNav("trash"); return await showTrash(rest[0] || ""); }
     setNav("timeline");
     $("#subtitle").dataset.base = "모든 사진과 동영상";
