@@ -134,9 +134,9 @@ function appendItems(items) {
       grid = el("div", { class: "grid" });
       content.append(grid);
     }
-    grid.append(el("button", { class: "tile", type: "button", title: item.name, onclick: () => openViewer(index) },
+    grid.append(el("div", { class: "cell" }, el("button", { class: "tile", type: "button", title: item.name, onclick: () => openViewer(index) },
       el("img", { src: thumb(item.id), loading: "lazy", alt: "" }),
-      item.kind === "video" ? el("span", { class: "badge", text: item.duration ? `▶ ${Math.round(item.duration)}초` : "▶" }) : null));
+      item.kind === "video" ? el("span", { class: "badge", text: item.duration ? `▶ ${Math.round(item.duration)}초` : "▶" }) : null), markButton(item.id, item.name)));
   }
   const sentinel = $("#sentinel");
   if (sentinel) content.append(sentinel);
@@ -211,6 +211,8 @@ async function openViewer(index) {
         el("dt", { text: "크기" }),
         el("dd", { text: asset.width ? `${asset.width}×${asset.height}` + (asset.camera ? ` · ${asset.camera}` : "") : "-" })),
       el("p", { class: "path", text: asset.rel }),
+      el("button", { class: "btn", type: "button", "data-mark-text": item.id, onclick: () => toggleMark(item.id),
+        text: marks.has(item.id) ? "지울 사진에서 빼기" : "지울 사진에 담기" }), " ",
       item.kind === "photo" ? el("a", { class: "btn", href: `/api/library/original/${item.id}`, target: "_blank", text: "크게 보기" }) : null);
   } catch (error) {
     info.append(el("p", { text: error.message }));
@@ -234,6 +236,7 @@ document.addEventListener("keydown", (event) => {
   if (!$("#viewer").open) return;
   if (event.key === "ArrowLeft") $("#prev").click();
   if (event.key === "ArrowRight") $("#next").click();
+  if (event.key === "Delete" || event.key === "x") toggleMark(state.items[state.index].id);
 });
 
 // People -----------------------------------------------------------------
@@ -445,6 +448,93 @@ async function showAlbum(name) {
   await showTimeline({ tag: name, order: "oldest" }, name.split("/").pop(), "앨범", [el("a", { class: "btn", href: "#/albums", text: "앨범 목록" })]);
 }
 
+// Photos to remove -------------------------------------------------------
+const marks = new Set();
+
+function markButton(id, name) {
+  return el("button", { class: "mark", type: "button", "data-mark": id, "aria-pressed": String(marks.has(id)),
+    "aria-label": `지울 사진에 담기: ${name}`, title: "지울 사진에 담기", text: "✓", onclick: () => toggleMark(id) });
+}
+
+async function toggleMark(id) {
+  const marked = !marks.has(id);
+  try {
+    await api("trash/mark", { ids: [id], marked });
+  } catch (error) {
+    alert(error.message);
+    return;
+  }
+  if (marked) marks.add(id); else marks.delete(id);
+  for (const node of document.querySelectorAll(`[data-mark="${id}"]`)) node.setAttribute("aria-pressed", String(marked));
+  for (const node of document.querySelectorAll(`[data-mark-text="${id}"]`)) node.textContent = marked ? "지울 사진에서 빼기" : "지울 사진에 담기";
+  showMarkCount();
+}
+
+function showMarkCount() {
+  const count = marks.size ? ` ${marks.size.toLocaleString()}` : "";
+  $('[data-view="trash"]').textContent = "지울 사진" + count;
+  for (const node of document.querySelectorAll("[data-mark-tab]")) node.textContent = "담은 것" + count;
+}
+
+async function loadTrash() {
+  const data = await api("trash");
+  marks.clear();
+  for (const id of data.markedIds) marks.add(id);
+  showMarkCount();
+  return data;
+}
+
+// The server takes 200 at a time.
+async function trashAll(action, ids) {
+  const errors = [];
+  try {
+    for (let i = 0; i < ids.length; i += 50) errors.push(...(await api("trash/" + action, { ids: ids.slice(i, i + 50) })).errors);
+  } catch (error) {
+    errors.push({ error: error.message });
+  }
+  if (errors.length) alert(`처리하지 못한 것 ${errors.length}개\n${errors.slice(0, 3).map((e) => e.error).join("\n")}`);
+  route();
+}
+
+async function showTrash(tab) {
+  const data = await loadTrash();
+  const link = (name, text) => el("a", { class: "btn" + (tab === name ? " primary" : ""), href: "#/trash" + (name ? "/" + name : ""),
+    "data-mark-tab": name ? null : true, text });
+  const tabs = [link("", "담은 것"), link("noface", `얼굴 없는 휴대폰 사진 ${data.noface.toLocaleString()}`),
+    link("capture", `화면 캡처 · 받은 그림 ${data.capture.toLocaleString()}`), link("bin", `휴지통 ${data.trash.length.toLocaleString()}`)];
+  if (tab === "bin") return showBin(data, tabs);
+  const remove = tab ? null : el("button", { class: "btn danger", type: "button", disabled: !data.marked || !data.writable,
+    text: "담은 것 모두 휴지통으로", onclick: () => {
+      if (confirm(`${marks.size}개의 원본을 사진 폴더에서 휴지통으로 옮기고 색인에서 뺄까요? 휴지통에서 되돌릴 수 있습니다.`)) trashAll("remove", [...marks]);
+    } });
+  const base = tab === "noface" ? "얼굴을 찾지 못했고 앨범에도 없는 휴대폰 사진입니다. 풍경도 섞여 있으니 지울 것만 골라 담으세요"
+    : tab === "capture" ? "PNG · 화면 캡처 · 카카오톡으로 받은 그림입니다. 지울 것만 골라 담으세요"
+    : data.writable ? "휴지통으로 옮기기 전에 모두 지울 사진인지 확인하세요" : "지금은 모아 보기만 됩니다 · 사진 폴더가 읽기 전용입니다";
+  $("#subtitle").dataset.base = base;
+  await showTimeline({ trash: tab || "marked" }, "지울 사진", base, [...tabs, remove].filter(Boolean));
+  showMarkCount();
+}
+
+function showBin(data, tabs) {
+  state.view = "bin";
+  state.items = [];
+  state.next = null;
+  $("#months").hidden = true;
+  const bytes = data.trash.reduce((sum, t) => sum + t.size, 0);
+  const purge = (items, label) => {
+    if (confirm(`${label}을 영구 삭제할까요? 원본 파일이 지워지고 되돌릴 수 없습니다.`)) trashAll("purge", items.map((t) => t.id));
+  };
+  setHeader("지울 사진", `휴지통 ${data.trash.length.toLocaleString()}개 · ${(bytes / 1e6).toFixed(1)}MB · 사진 폴더와 색인에서 이미 빠졌습니다`, [...tabs,
+    data.trash.length ? el("button", { class: "btn danger", type: "button", disabled: !data.writable, text: "휴지통 비우기(영구 삭제)",
+      onclick: () => purge(data.trash, `휴지통의 ${data.trash.length}개(${(bytes / 1e6).toFixed(1)}MB)`) }) : null].filter(Boolean));
+  $("#content").replaceChildren(data.trash.length ? el("div", { class: "cards" }, data.trash.map((t) =>
+    el("div", { class: "card" }, el("img", { src: thumb(t.id), loading: "lazy", alt: "" }),
+      el("div", {}, el("strong", { text: t.name }), el("small", { text: `${t.rel} · ${(t.size / 1e6).toFixed(1)}MB` }),
+        el("p", { class: "row" },
+          el("button", { class: "btn", type: "button", disabled: !data.writable, text: "되돌리기", onclick: () => trashAll("restore", [t.id]) }), " ",
+          el("button", { class: "btn danger", type: "button", disabled: !data.writable, text: "영구 삭제", onclick: () => purge([t], t.name) })))))) : el("p", { class: "empty", text: "휴지통이 비어 있습니다." }));
+}
+
 // Routing ----------------------------------------------------------------
 async function route() {
   closeViewer();
@@ -461,6 +551,7 @@ async function route() {
     if (view === "place") { setNav("places"); return await showPlace(rest); }
     if (view === "albums") { setNav("albums"); return await showAlbums(); }
     if (view === "album") { setNav("albums"); return await showAlbum(rest.join("/")); }
+    if (view === "trash") { setNav("trash"); return await showTrash(rest[0] || ""); }
     setNav("timeline");
     $("#subtitle").dataset.base = "모든 사진과 동영상";
     await showTimeline({}, "타임라인", "모든 사진과 동영상");
@@ -477,6 +568,7 @@ async function start() {
     return;
   }
   $("#summary").textContent = `사진 ${summary.photos.toLocaleString()} · 동영상 ${summary.videos.toLocaleString()} · 인물 ${summary.persons} · 장소 ${summary.places} · 앨범 ${summary.albums}` + (summary.built ? ` · 색인 ${summary.built.slice(0, 10)}` : "");
+  await loadTrash();
   window.addEventListener("hashchange", route);
   route();
 }
