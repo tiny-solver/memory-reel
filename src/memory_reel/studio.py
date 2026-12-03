@@ -18,7 +18,7 @@ import subprocess
 import threading
 from urllib.parse import parse_qs, urlsplit
 
-from . import archive, catalog, people, research_faces, videos
+from . import archive, catalog, people, research_faces, trash, videos
 from .render import open_photo, render
 from .web_media import send_media
 
@@ -135,6 +135,10 @@ class Studio:
             pass
         self.archive = archive.Archive(self.db.parent / "archive.sqlite3")
         self.archive_files = self.db.parent / "archive"
+        self.trash = trash.Trash(self.archive, self.db.parent / "trash.sqlite3", self.archive_files,
+                                 os.environ.get("MEMORY_REEL_QUARANTINE"),
+                                 ((self.db, trash.CATALOG_TABLES), (self.people_db, trash.PEOPLE_TABLES)))
+        self.archive.marked = self.trash.marked
 
     def library_file(self, folder, name, pattern):
         if not pattern.fullmatch(name):
@@ -559,7 +563,9 @@ class Handler(BaseHTTPRequestHandler):
                 routes = {"/api/index": studio.scan, "/api/tag": studio.tag,
                           "/api/render": studio.start_render, "/api/person-search": studio.face_search,
                           "/api/library/person": studio.archive.edit_person, "/api/library/merge": studio.archive.merge,
-                          "/api/library/group": studio.archive.edit_group, "/api/library/face": studio.archive.move_face}
+                          "/api/library/group": studio.archive.edit_group, "/api/library/face": studio.archive.move_face,
+                          "/api/library/trash/mark": studio.trash.mark, "/api/library/trash/remove": studio.trash.remove,
+                          "/api/library/trash/restore": studio.trash.restore, "/api/library/trash/purge": studio.trash.purge}
                 if path not in routes:
                     raise FileNotFoundError()
                 self.send_json(routes[path](data))
@@ -612,7 +618,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def library_get(self, studio, path, query):
         lib = studio.archive
-        pages = {"summary": studio.library_summary, "people": lib.people, "places": lib.places, "albums": lib.albums,
+        pages = {"summary": studio.library_summary, "people": lib.people, "places": lib.places, "albums": lib.albums, "trash": studio.trash.summary,
                  "timeline": lambda: lib.timeline(query), "month": lambda: lib.month_cursor(query)}
         if path in pages:
             if path != "summary" and not lib.ready():

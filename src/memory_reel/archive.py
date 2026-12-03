@@ -5,6 +5,7 @@ IDs come from file contents (size + first and last 64 KiB), so moving files keep
 """
 
 from contextlib import closing
+import json
 from pathlib import Path
 import re
 import sqlite3
@@ -72,6 +73,12 @@ CREATE INDEX IF NOT EXISTS asset_tags_name ON asset_tags(name);
 ASSET_ID = re.compile(r"[a-f0-9]{20}")
 FACE_ID = re.compile(r"[a-f0-9]{20}-\d{1,3}")
 PAGE = 120
+# Places to look for photos to remove. A person still picks each one.
+CAPTURE = ("(a.kind='photo' AND (lower(a.rel) LIKE '%.png' OR lower(a.rel) LIKE '%screenshot%'"
+           " OR a.rel LIKE '%스크린샷%' OR lower(a.rel) LIKE '%kakaotalk%'))")
+NOFACE = ("(a.kind='photo' AND (a.camera LIKE 'Apple%' OR a.camera LIKE 'samsung%')"
+          " AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.asset_id=a.id)"
+          " AND NOT EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id=a.id))")
 DESK_DATES = {"filename": "path", "folder": "path", "video": "video-metadata"}
 
 
@@ -115,6 +122,7 @@ class Archive:
 
     def __init__(self, path):
         self.path = path
+        self.marked = lambda: []  # set by the studio: IDs picked for removal
 
     def open(self):
         return closing(connect(self.path))
@@ -180,6 +188,14 @@ class Archive:
                 raise ValueError("자료 종류를 다시 골라 주세요.")
             clauses.append("a.kind=?")
             params.append(kind)
+        if trash := get("trash"):
+            if trash == "marked":
+                clauses.append("a.id IN (SELECT value FROM json_each(?))")
+                params.append(json.dumps(self.marked()))
+            elif trash in ("capture", "noface"):
+                clauses.append(CAPTURE if trash == "capture" else NOFACE)
+            else:
+                raise ValueError("보기를 다시 골라 주세요.")
         if year := get("year"):
             if not re.fullmatch(r"\d{4}", year):
                 raise ValueError("연도를 다시 골라 주세요.")

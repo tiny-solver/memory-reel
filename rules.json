@@ -54,7 +54,7 @@
    "seat": "제품 책임",
    "scope": "제품:memory-reel",
    "source": "docs/photo-rules.md#never-delete",
-   "enforce": "src/memory_reel/tidy.py apply(os.rename 만) · tests/test_tidy.py"
+   "enforce": "src/memory_reel/tidy.py apply(os.rename 만) · src/memory_reel/trash.py remove(격리로 옮김) · purge(오너가 확인한 것만) · tests/test_tidy.py · tests/test_trash.py"
   },
   {
    "id": "manifest-undo",

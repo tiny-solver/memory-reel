@@ -15,6 +15,7 @@ Order of evidence:
 
 from argparse import ArgumentParser
 import base64
+from contextlib import closing
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 import json
@@ -311,6 +312,7 @@ def main():
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--min-person", type=int, default=6)
     parser.add_argument("--keep-from", help="a previous archive.sqlite3 whose names, merges and groups to keep")
+    parser.add_argument("--trash", help="trash.sqlite3 from the studio: items in it stay out of the new index")
     parser.add_argument("--merge", type=float, default=0.6, help="join clusters whose mean faces are this similar")
     args = parser.parse_args()
     work = Path(args.work)
@@ -328,6 +330,10 @@ def main():
     for meta in lines(args.videos):
         meta["kind"] = "video"
         add(meta)
+    if args.trash:
+        with closing(sqlite3.connect(f"file:{args.trash}?mode=ro", uri=True)) as trash:
+            for (identifier,) in trash.execute("SELECT asset_id FROM removed"):
+                assets.pop(identifier, None)
     sidecars = sidecar_index(work / "sidecars.jsonl")
     thumbs, previews = work / "thumbs", work / "previews"
     def valid(lat, lon):

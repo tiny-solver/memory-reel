@@ -72,3 +72,10 @@ dialog { border: 0; padding: 0; width: 100vw; height: 100vh; max-width: none; ma
 .prev { left: 12px; top: 50%; }
 .next { right: 332px; top: 50%; }
 .notice { background: var(--soft); border-radius: .5rem; padding: .6rem .9rem; margin: .5rem 0 1rem; }
+.cell { position: relative; }
+.cell .tile { width: 100%; display: block; }
+.mark { position: absolute; top: 6px; left: 6px; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.35); color: transparent; padding: 0; font-weight: 700; }
+.mark:hover, .mark:focus-visible { color: #fff; }
+.mark[aria-pressed="true"] { background: #b3261e; color: #fff; }
+.cell:has(.mark[aria-pressed="true"]) .tile { outline: 3px solid #b3261e; outline-offset: -3px; }
+.btn.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
