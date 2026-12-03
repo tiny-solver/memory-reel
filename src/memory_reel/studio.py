@@ -18,7 +18,7 @@ import subprocess
 import threading
 from urllib.parse import parse_qs, urlsplit
 
-from . import archive, catalog, mover, people, research_faces, trash, videos
+from . import archive, catalog, mover, people, research_faces, trash, videos, work
 from .render import open_photo, render
 from .web_media import send_media
 
@@ -140,6 +140,7 @@ class Studio:
                                  mover.Client(link) if link else None,
                                  ((self.db, trash.CATALOG_TABLES), (self.people_db, trash.PEOPLE_TABLES)))
         self.archive.marked = self.trash.marked
+        self.work = work.Work(self.db.parent / "work")
 
     def library_file(self, folder, name, pattern):
         if not pattern.fullmatch(name):
@@ -619,7 +620,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def library_get(self, studio, path, query):
         lib = studio.archive
-        pages = {"summary": studio.library_summary, "people": lib.people, "places": lib.places, "albums": lib.albums, "trash": studio.trash.summary,
+        pages = {"summary": studio.library_summary, "people": lib.people, "places": lib.places, "albums": lib.albums, "trash": studio.trash.summary, "work": studio.work.list,
                  "timeline": lambda: lib.timeline(query), "month": lambda: lib.month_cursor(query)}
         if path in pages:
             if path != "summary" and not lib.ready():
@@ -633,6 +634,8 @@ class Handler(BaseHTTPRequestHandler):
             if data is None:
                 raise FileNotFoundError("얼굴 사진을 찾을 수 없습니다.")
             self.send_data(data, "image/jpeg", cache=IMAGE_CACHE)
+        elif link := re.fullmatch(r"work/([a-z0-9-]{1,60})", path):
+            self.send_json(studio.work.get(link[1]))
         elif link := re.fullmatch(r"asset/([a-f0-9]{20})", path):
             self.send_json(lib.asset(link[1]))
         elif link := re.fullmatch(r"video/([a-f0-9]{20})", path):

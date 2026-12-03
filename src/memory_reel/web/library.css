@@ -79,3 +79,22 @@ dialog { border: 0; padding: 0; width: 100vw; height: 100vh; max-width: none; ma
 .mark[aria-pressed="true"] { background: #b3261e; color: #fff; }
 .cell:has(.mark[aria-pressed="true"]) .tile { outline: 3px solid #b3261e; outline-offset: -3px; }
 .btn.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+.cards.wide { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.ask { margin: .5rem 0 0; padding: .5rem .8rem; background: var(--soft); border-radius: .5rem; }
+.ask.big { font-size: 1.05rem; max-width: 60rem; }
+.result { width: min(100%, 60rem); max-height: 60vh; background: #111; border-radius: .6rem; display: block; margin: 1rem 0; }
+.steps { list-style: none; padding: 0; margin: 1rem 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .6rem; }
+.steps li { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: .5rem; padding: .6rem .8rem; display: grid; }
+.steps li span { color: var(--muted); font-size: .8rem; }
+.steps .done { border-left-color: #4b7a4f; }
+.steps .doing { border-left-color: #c28a1d; }
+.steps .failed { border-left-color: #b3261e; }
+.jumps { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.why { color: var(--muted); margin: 0 0 .6rem; }
+.reasons { gap: 12px; }
+.reasons figure { margin: 0; }
+.reasons .tile { width: 100%; display: block; }
+.reasons figcaption { display: grid; font-size: .82rem; line-height: 1.35; margin-top: .3rem; }
+.reasons small { color: var(--muted); }
+.section-title { scroll-margin-top: 6rem; }
+.log pre { white-space: pre-wrap; }
