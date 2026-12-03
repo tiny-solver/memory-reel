@@ -451,9 +451,21 @@ async function showAlbum(name) {
 // Photos to remove -------------------------------------------------------
 const marks = new Set();
 
+function trashIcon() {
+  const make = (tag, attrs) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    return node;
+  };
+  const icon = make("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor",
+    "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+  icon.append(make("path", { d: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" }));
+  return icon;
+}
+
 function markButton(id, name) {
   return el("button", { class: "mark", type: "button", "data-mark": id, "aria-pressed": String(marks.has(id)),
-    "aria-label": `지울 사진에 담기: ${name}`, title: "지울 사진에 담기", text: "✓", onclick: () => toggleMark(id) });
+    "aria-label": `지울 사진에 담기: ${name}`, title: "지울 사진에 담기", onclick: () => toggleMark(id) }, trashIcon());
 }
 
 async function toggleMark(id) {
