@@ -1,95 +1,37 @@
-"""Collect photos to remove, take them out of the library, and put them back or delete them for good.
+"""Collect photos to remove, take them out of the index, and put them back.
 
-Nothing here deletes on its own: `remove` moves originals to the quarantine (docs/photo-rules.md#never-delete)
-and `purge`, which the owner starts for chosen items, is the only place that deletes a file.
+Nothing here touches an original: the mover process (mover.py) moves, restores and deletes files.
 State lives in its own database keyed by content ID, so rebuilding the archive index keeps it.
 """
 
 from contextlib import closing
-from datetime import datetime, timezone
-import errno
-from hashlib import sha256
+from datetime import datetime, timedelta, timezone
 import json
-import os
-from pathlib import Path
-import shutil
 import sqlite3
 import threading
 
 from . import archive
+from .mover import WAIT_DAYS, Refused
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS marks (asset_id TEXT PRIMARY KEY, marked TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS removed (
     asset_id TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('moving','trash','purged')),
     removed TEXT NOT NULL, rel TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL,
-    moves TEXT NOT NULL, saved TEXT NOT NULL
+    saved TEXT NOT NULL
 );
 """
 MAX_ITEMS = 200
-SIDECARS = (".json", ".aae", ".xmp")
 
 
 def now():
     return datetime.now(timezone.utc)
 
 
-def digest(path):
-    value = sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(4 << 20), b""):
-            value.update(block)
-    return value.digest()
-
-
-def move(source, target):
-    """Rename, or copy, check and unlink when the two folders are separate mounts."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if target.exists():
-        raise FileExistsError(f"같은 이름의 파일이 이미 있습니다: {target.name}")
-    try:
-        os.rename(source, target)
-        return
-    except OSError as error:
-        if error.errno != errno.EXDEV:
-            raise
-    partial = target.with_name(target.name + ".partial")
-    try:
-        shutil.copy2(source, partial)
-        with partial.open("rb+") as handle:
-            os.fsync(handle.fileno())
-        if digest(source) != digest(partial):
-            raise OSError("복사한 파일이 원본과 다릅니다.")
-        os.rename(partial, target)
-    except BaseException:
-        partial.unlink(missing_ok=True)
-        raise
-    try:
-        source.unlink()
-    except OSError:
-        target.unlink(missing_ok=True)  # the original stays, so drop the copy
-        raise
-
-
-def sidecars(path):
-    """Files that belong to this one photo or video (sidecars-follow). A same-name photo or video is never taken:
-    camera numbers such as IMG_0411 repeat across devices."""
-    mains = [p for p in path.parent.iterdir() if p != path and p.stem.casefold() == path.stem.casefold()
-             and p.suffix.lower() not in SIDECARS]
-    found = []
-    for other in path.parent.iterdir():
-        if other.suffix.lower() not in SIDECARS or not other.is_file() or other.is_symlink():
-            continue
-        name = other.name.casefold()
-        if name.startswith(path.name.casefold() + ".") or (not mains and other.stem.casefold() == path.stem.casefold()):
-            found.append(other)
-    return found
-
-
 class Trash:
-    def __init__(self, lib, db, files, quarantine=None, catalogs=()):
+    def __init__(self, lib, db, files, mover=None, catalogs=()):
         self.lib, self.db, self.files = lib, db, files
-        self.quarantine = Path(quarantine) if quarantine else None
+        self.mover = mover
         self.catalogs = catalogs
         self.lock = threading.Lock()
 
@@ -99,12 +41,11 @@ class Trash:
         conn.executescript(SCHEMA)
         return closing(conn)
 
-    def root(self):
-        return Path(self.lib.root() or "/").resolve()
-
     def writable(self):
-        return bool(self.quarantine and self.quarantine.is_dir() and os.access(self.quarantine, os.W_OK)
-                    and os.access(self.root(), os.W_OK))
+        try:
+            return bool(self.mover and self.mover.call({"op": "status"})["ready"])
+        except (OSError, ValueError):
+            return False
 
     def ids(self, data):
         ids = data.get("ids")
@@ -128,7 +69,8 @@ class Trash:
         with self.open() as conn:
             rows = conn.execute("SELECT * FROM removed WHERE state<>'purged' ORDER BY removed DESC").fetchall()
         result["trash"] = [{"id": r["asset_id"], "kind": r["kind"], "name": archive.nfc(r["rel"].rsplit("/", 1)[-1]),
-                            "rel": archive.nfc(r["rel"]), "size": r["size"], "removed": r["removed"]} for r in rows]
+                            "rel": archive.nfc(r["rel"]), "size": r["size"], "removed": r["removed"],
+                            "purgeFrom": (datetime.fromisoformat(r["removed"]) + timedelta(days=WAIT_DAYS)).isoformat()} for r in rows]
         return result
 
     def mark(self, data):
@@ -145,7 +87,7 @@ class Trash:
     def each(self, data, action):
         ids = self.ids(data)
         if not self.writable():
-            raise ValueError("사진 폴더가 읽기 전용이라 원본을 옮길 수 없습니다.")
+            raise ValueError("사진을 옮기는 서비스가 켜져 있지 않습니다.")
         done, errors = [], []
         with self.lock:
             for identifier in ids:
@@ -165,54 +107,23 @@ class Trash:
     def purge(self, data):
         return self.each(data, self.purge_one)
 
-    def log(self, box, moves, reason):
-        with (box / f"manifest-{now():%Y%m%dT%H%M%S%f}.jsonl").open("a", encoding="utf-8") as out:
-            for source, target in moves:
-                out.write(json.dumps({"from": source, "to": target, "reason": reason}, ensure_ascii=False) + "\n")
-            out.flush()
-            os.fsync(out.fileno())
-
-    def shift(self, moves):
-        """Move every pair, or none of them."""
-        done = []
-        try:
-            for source, target in moves:
-                move(Path(source), Path(target))
-                done.append((source, target))
-        except OSError:
-            for source, target in reversed(done):
-                move(Path(target), Path(source))
-            raise
-
     def remove_one(self, identifier):
         with self.open() as conn:
             if not conn.execute("SELECT 1 FROM marks WHERE asset_id=?", (identifier,)).fetchone():
                 raise ValueError("지울 사진에 담은 것만 옮길 수 있습니다.")
+            if conn.execute("SELECT 1 FROM removed WHERE asset_id=? AND state<>'purged'", (identifier,)).fetchone():
+                raise ValueError("휴지통으로 옮기다 멈춘 자료입니다. 휴지통에서 먼저 되돌려 주세요.")
         row = self.lib.asset_row(identifier)
-        root = self.root()
-        path = (root / row["rel"]).resolve(strict=True)
-        if not path.is_relative_to(root) or not path.is_file():
-            raise FileNotFoundError("원본 파일을 찾을 수 없습니다.")
-        if path.stat().st_size != row["size"]:
-            raise ValueError("색인한 뒤 원본이 바뀌어 옮기지 않았습니다.")
-        box = self.quarantine / f"정리-{datetime.now():%Y-%m-%d}"
-        base = box / "Photos"
-        if (base / row["rel"]).exists():
-            base = box / f"Photos-{now():%H%M%S%f}"
-        moves = [(str(p), str(base / p.relative_to(root))) for p in [path, *sidecars(path)]]
         saved = {"asset": dict(row)}
         with self.lib.open() as conn:
             for table in ("faces", "asset_tags"):
                 saved[table] = [dict(r) for r in conn.execute(f"SELECT * FROM {table} WHERE asset_id=?", (identifier,))]
-        box.mkdir(parents=True, exist_ok=True)
         with self.open() as conn, conn:
-            conn.execute("INSERT OR REPLACE INTO removed VALUES (?,?,?,?,?,?,?,?)",
-                         (identifier, "moving", now().isoformat(), row["rel"], row["kind"], row["size"],
-                          json.dumps(moves), json.dumps(saved)))
-        self.log(box, moves, "owner-trash")  # written first, so undo also covers an interrupted move
+            conn.execute("INSERT OR REPLACE INTO removed VALUES (?,?,?,?,?,?,?)",
+                         (identifier, "moving", now().isoformat(), row["rel"], row["kind"], row["size"], json.dumps(saved)))
         try:
-            self.shift(moves)
-        except OSError:
+            self.mover.call({"op": "move", "key": identifier, "rel": row["rel"], "size": row["size"]})
+        except Refused:
             with self.open() as conn, conn:
                 conn.execute("DELETE FROM removed WHERE asset_id=?", (identifier,))
             raise
@@ -237,22 +148,18 @@ class Trash:
                 have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 for table in tables:
                     if table in have:
-                        conn.execute(f"DELETE FROM {table} WHERE root=? AND rel=?", (str(self.root()), rel))
+                        conn.execute(f"DELETE FROM {table} WHERE root=? AND rel=?", (self.lib.root(), rel))
 
     def entry(self, identifier):
         with self.open() as conn:
             row = conn.execute("SELECT * FROM removed WHERE asset_id=? AND state<>'purged'", (identifier,)).fetchone()
         if row is None:
             raise ValueError("휴지통에 없는 자료입니다.")
-        return row, json.loads(row["moves"])
+        return row
 
     def restore_one(self, identifier):
-        row, moves = self.entry(identifier)
-        # A move interrupted by a crash may have left some files in the library.
-        back = [(target, source) for source, target in moves if Path(target).exists()]
-        if not Path(moves[0][0]).exists() and not Path(moves[0][1]).exists():
-            raise FileNotFoundError("휴지통에서 원본 파일을 찾을 수 없습니다.")
-        self.shift(back)
+        row = self.entry(identifier)
+        self.mover.call({"op": "restore", "key": identifier})
         saved = json.loads(row["saved"])
         with self.lib.open() as conn, conn:
             if saved["asset"]["place_id"] is not None and not conn.execute(
@@ -270,21 +177,14 @@ class Trash:
             conn.execute("DELETE FROM removed WHERE asset_id=?", (identifier,))
 
     def purge_one(self, identifier):
-        row, moves = self.entry(identifier)
-        if row["state"] != "trash":
-            raise ValueError("휴지통으로 옮기다 멈춘 자료입니다. 먼저 '되돌리기'를 눌러 사진 폴더로 돌려놓으세요.")
-        home = self.quarantine.resolve()
-        targets = [Path(target) for _, target in moves]
-        if any(not t.resolve().is_relative_to(home) for t in targets):
-            raise ValueError("휴지통 밖의 파일은 지우지 않습니다.")
-        for target in targets:
-            target.unlink(missing_ok=True)
+        self.entry(identifier)
+        self.mover.call({"op": "purge", "key": identifier})
         for folder in ("thumbs", "previews"):
             (self.files / folder / identifier[:2] / f"{identifier}.jpg").unlink(missing_ok=True)
         for cached in (self.files / "faces" / identifier[:2]).glob(f"{identifier}-*.jpg"):
             cached.unlink(missing_ok=True)
         with self.open() as conn, conn:  # the row stays so that a rebuilt index does not bring it back
-            conn.execute("UPDATE removed SET state='purged', moves='[]', saved='{}' WHERE asset_id=?", (identifier,))
+            conn.execute("UPDATE removed SET state='purged', saved='{}' WHERE asset_id=?", (identifier,))
 
 
 CATALOG_TABLES = ("photos", "videos")

@@ -31,7 +31,7 @@ Ignore camera clock defaults from January 1–2 of 2000–2002. If nothing gives
 ## Safety
 
 <a id="never-delete"></a>
-**Never delete.** Move anything you take out of the library to `<quarantine>/정리-YYYY-MM-DD/` (Korean for "cleanup"), keeping its original relative path. Files in the quarantine stay there until the owner decides to delete them for good. The studio's trash view follows the same steps: the owner picks items, they move to the quarantine, and only the owner's separate confirmation deletes them.
+**Never delete.** Move anything you take out of the library to `<quarantine>/정리-YYYY-MM-DD/` (Korean for "cleanup"), keeping its original relative path. Files in the quarantine stay there until the owner decides to delete them for good. The studio's trash view follows the same steps: the owner picks items, they move to the quarantine, and only the owner's separate confirmation deletes them, after seven days. The studio itself only reads the photos. A separate mover process, reachable only through a Unix socket, is the one that moves, restores, and deletes.
 
 <a id="manifest-undo"></a>
 **Every move writes a manifest line.** Append one JSON line per move to a `manifest-*.jsonl` in the quarantine folder, with `from`, `to`, and `reason`. Each run writes its own manifest. Undo reads manifests from newest to oldest, and the lines in each manifest from last to first, so a file moved twice returns to where it started.

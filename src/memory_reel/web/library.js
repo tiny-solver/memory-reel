@@ -484,11 +484,11 @@ async function loadTrash() {
   return data;
 }
 
-// The server takes 200 at a time.
+// A few at a time, so that moving large videos does not outlast the proxy's time limit.
 async function trashAll(action, ids) {
   const errors = [];
   try {
-    for (let i = 0; i < ids.length; i += 50) errors.push(...(await api("trash/" + action, { ids: ids.slice(i, i + 50) })).errors);
+    for (let i = 0; i < ids.length; i += 5) errors.push(...(await api("trash/" + action, { ids: ids.slice(i, i + 5) })).errors);
   } catch (error) {
     errors.push({ error: error.message });
   }
@@ -509,7 +509,7 @@ async function showTrash(tab) {
     } });
   const base = tab === "noface" ? "얼굴을 찾지 못했고 앨범에도 없는 휴대폰 사진입니다. 풍경도 섞여 있으니 지울 것만 골라 담으세요"
     : tab === "capture" ? "PNG · 화면 캡처 · 카카오톡으로 받은 그림입니다. 지울 것만 골라 담으세요"
-    : data.writable ? "휴지통으로 옮기기 전에 모두 지울 사진인지 확인하세요" : "지금은 모아 보기만 됩니다 · 사진 폴더가 읽기 전용입니다";
+    : data.writable ? "휴지통으로 옮기기 전에 모두 지울 사진인지 확인하세요" : "지금은 보고 담을 수만 있습니다 · 사진을 옮기는 서비스가 꺼져 있습니다";
   $("#subtitle").dataset.base = base;
   await showTimeline({ trash: tab || "marked" }, "지울 사진", base, [...tabs, remove].filter(Boolean));
   showMarkCount();
@@ -521,18 +521,19 @@ function showBin(data, tabs) {
   state.next = null;
   $("#months").hidden = true;
   const bytes = data.trash.reduce((sum, t) => sum + t.size, 0);
+  const ripe = data.trash.filter((t) => new Date(t.purgeFrom) <= new Date());
   const purge = (items, label) => {
     if (confirm(`${label}을 영구 삭제할까요? 원본 파일이 지워지고 되돌릴 수 없습니다.`)) trashAll("purge", items.map((t) => t.id));
   };
-  setHeader("지울 사진", `휴지통 ${data.trash.length.toLocaleString()}개 · ${(bytes / 1e6).toFixed(1)}MB · 사진 폴더와 색인에서 이미 빠졌습니다`, [...tabs,
-    data.trash.length ? el("button", { class: "btn danger", type: "button", disabled: !data.writable, text: "휴지통 비우기(영구 삭제)",
-      onclick: () => purge(data.trash, `휴지통의 ${data.trash.length}개(${(bytes / 1e6).toFixed(1)}MB)`) }) : null].filter(Boolean));
+  setHeader("지울 사진", `휴지통 ${data.trash.length.toLocaleString()}개 · ${(bytes / 1e6).toFixed(1)}MB · 사진 폴더와 색인에서 이미 빠졌습니다 · 7일 뒤부터 영구 삭제할 수 있습니다`, [...tabs,
+    data.trash.length ? el("button", { class: "btn danger", type: "button", disabled: !data.writable || !ripe.length, text: `7일 지난 것 영구 삭제 ${ripe.length.toLocaleString()}`,
+      onclick: () => purge(ripe, `7일 지난 ${ripe.length}개`) }) : null].filter(Boolean));
   $("#content").replaceChildren(data.trash.length ? el("div", { class: "cards" }, data.trash.map((t) =>
     el("div", { class: "card" }, el("img", { src: thumb(t.id), loading: "lazy", alt: "" }),
       el("div", {}, el("strong", { text: t.name }), el("small", { text: `${t.rel} · ${(t.size / 1e6).toFixed(1)}MB` }),
         el("p", { class: "row" },
           el("button", { class: "btn", type: "button", disabled: !data.writable, text: "되돌리기", onclick: () => trashAll("restore", [t.id]) }), " ",
-          el("button", { class: "btn danger", type: "button", disabled: !data.writable, text: "영구 삭제", onclick: () => purge([t], t.name) })))))) : el("p", { class: "empty", text: "휴지통이 비어 있습니다." }));
+          el("button", { class: "btn danger", type: "button", disabled: !data.writable || !ripe.includes(t), title: ripe.includes(t) ? null : `${t.purgeFrom.slice(0, 10)}부터 영구 삭제할 수 있습니다`, text: "영구 삭제", onclick: () => purge([t], t.name) })))))) : el("p", { class: "empty", text: "휴지통이 비어 있습니다." }));
 }
 
 // Routing ----------------------------------------------------------------
