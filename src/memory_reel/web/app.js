@@ -104,6 +104,11 @@ function notify(message) {
 function showDraft() {
   $("draft-heading").focus({ preventScroll: true });
   $("draft").scrollIntoView({ block: "nearest" });
+  // On a wide screen the draft is already in view, so show which panel it is.
+  $("draft").animate([{ outline: "4px solid #7ba05b", outlineOffset: "2px" }, { outline: "4px solid #7ba05b00", outlineOffset: "2px" }],
+    { duration: 1600, easing: "ease-in" });
+  const chosen = draft().photos.length;
+  notify(chosen ? `앨범 초안에 사진 ${count(chosen)}장이 담겨 있습니다.` : "앨범 초안이 비어 있습니다. 사진의 + 버튼을 눌러 담아 보세요.");
 }
 
 function renderSources() {
