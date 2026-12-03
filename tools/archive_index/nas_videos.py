@@ -2,7 +2,8 @@
 
 Usage: docker exec -i <studio container> python - ROOT OUT_DIR < nas_videos.py
 Writes OUT_DIR/videos.jsonl (id, rel, size, mtime, taken, offset, lat, lon, duration, width, height)
-and OUT_DIR/thumbs/ab/<id>.jpg. Already listed ids are skipped, so it can be stopped and run again.
+and OUT_DIR/thumbs/ab/<id>.jpg. Files listed with a poster are skipped, so it can be stopped and run again;
+files without one are read again.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -66,10 +67,13 @@ def probe(path):
 
 def poster(path, target, duration):
     target.parent.mkdir(parents=True, exist_ok=True)
-    start = "1" if (duration or 0) > 2 else "0"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", start, "-skip_frame", "nokey", "-i", str(path),
-                    "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=480:480:force_original_aspect_ratio=decrease",
-                    "-q:v", "4", str(target)], capture_output=True, timeout=120)
+    # Short clips often have a single key frame at 0s, so seeking to 1s finds nothing: fall back to the start.
+    for start in (("1", "0") if (duration or 0) > 2 else ("0",)):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", start, "-skip_frame", "nokey", "-i", str(path),
+                        "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=480:480:force_original_aspect_ratio=decrease",
+                        "-q:v", "4", str(target)], capture_output=True, timeout=120)
+        if target.is_file():
+            break
     return target.is_file()
 
 
@@ -96,7 +100,12 @@ def main():
     listing = out / "videos.jsonl"
     seen = set()
     if listing.is_file():
-        seen = {json.loads(line)["rel"] for line in listing.read_text(encoding="utf-8").splitlines() if line.strip()}
+        kept = [line for line in listing.read_text(encoding="utf-8").splitlines()
+                if line.strip() and json.loads(line).get("poster")]
+        seen = {json.loads(line)["rel"] for line in kept}
+        draft = listing.with_suffix(".tmp")
+        draft.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
+        draft.replace(listing)
     paths = []
     for directory, dirs, names in os.walk(root):
         dirs[:] = sorted(d for d in dirs if not d.startswith(("@", ".", "#")))
