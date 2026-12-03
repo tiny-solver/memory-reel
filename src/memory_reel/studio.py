@@ -18,7 +18,7 @@ import subprocess
 import threading
 from urllib.parse import parse_qs, urlsplit
 
-from . import archive, catalog, people, research_faces, trash, videos
+from . import archive, catalog, mover, people, research_faces, trash, videos
 from .render import open_photo, render
 from .web_media import send_media
 
@@ -135,8 +135,9 @@ class Studio:
             pass
         self.archive = archive.Archive(self.db.parent / "archive.sqlite3")
         self.archive_files = self.db.parent / "archive"
+        link = os.environ.get("MEMORY_REEL_MOVER")
         self.trash = trash.Trash(self.archive, self.db.parent / "trash.sqlite3", self.archive_files,
-                                 os.environ.get("MEMORY_REEL_QUARANTINE"),
+                                 mover.Client(link) if link else None,
                                  ((self.db, trash.CATALOG_TABLES), (self.people_db, trash.PEOPLE_TABLES)))
         self.archive.marked = self.trash.marked
 
