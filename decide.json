@@ -3,6 +3,14 @@
   "date": "2026-11-30",
   "asks": [
     {
+      "id": "share-copy-1080p",
+      "date": "2026-12-09",
+      "from": "오너",
+      "title": "공유용 영상은 1080p로 올려 R2 무료 한도(10 GB) 안에 둔다",
+      "text": "Studio가 공유하려고 R2 codepoet-video-feed에 올리는 영상이 지금 4K(롱폼 한 편 약 1 GB · 13~14 Mbps)라 12-09 기준 버킷이 5.96 GB(무료 한도의 60%)다. 공유본은 1080p H.264(약 5 Mbps)로 올리고 4K 원본은 NAS에만 둔다 — 크기가 약 1/3로 준다. 이미 올라간 공유 중 영상도 1080p로 바꿀 수 있으면 좋다. 용량은 my-devops scripts/r2-usage-check.py 가 매일 보고 70%에서 경고한다.",
+      "status": "new"
+    },
+    {
       "id": "album-templates",
       "date": "2026-11-30",
       "from": "오너",
