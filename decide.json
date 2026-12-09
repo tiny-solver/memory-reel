@@ -3,6 +3,14 @@
   "date": "2026-11-30",
   "asks": [
     {
+      "id": "share-delete-frees-r2",
+      "date": "2026-12-10",
+      "from": "오너",
+      "title": "보관함에서 영상을 지우면 R2 파일도 지워 용량이 바로 준다",
+      "text": "지금 Memory Reel Share 보관함의 삭제 버튼(app.py delete_video)은 deleted_videos 에 적어 목록에서 숨기기만 하고 R2 codepoet-video-feed 의 파일은 남긴다. 그래서 지워도 R2 용량(무료 한도 10 GB)이 줄지 않는다. 12-10 에 숨긴 영상 네 편(약 2.5 GB)은 에이전트가 R2 에서 손으로 지웠다. 삭제하면 R2 파일도 지우되, 살아 있는 초대가 걸린 영상이면 먼저 알려 준다.",
+      "status": "new"
+    },
+    {
       "id": "share-copy-1080p",
       "date": "2026-12-09",
       "from": "오너",
