@@ -4,7 +4,11 @@ Built on a GPU machine by tools/archive_index/build_archive.py and read by the s
 IDs come from file contents (size + first and last 64 KiB), so moving files keeps names, groups and tags.
 """
 
+from collections import Counter, defaultdict
 from contextlib import closing
+from datetime import date
+from itertools import combinations
+import math
 import json
 from pathlib import Path
 import re
@@ -84,6 +88,17 @@ DESK_DATES = {"filename": "path", "folder": "path", "video": "video-metadata"}
 
 # 기본 경로 밖 사진의 rel 앞머리: "@<키>/…" (사진 폴더 이름은 "@" 로 시작하지 않는다 — 색인이 건너뛴다)
 SOURCE_MARK = "@"
+
+
+TRIP_KM = 40  # 집에서 이만큼 떨어진 곳에서 찍은 날을 여행 · 나들이로 본다
+TRIP_MIN = 15  # 이보다 적게 찍은 나들이는 묶지 않는다
+
+
+def distance_km(lat1, lon1, lat2, lon2):
+    rad = math.pi / 180
+    h = (math.sin((lat2 - lat1) * rad / 2) ** 2
+         + math.cos(lat1 * rad) * math.cos(lat2 * rad) * math.sin((lon2 - lon1) * rad / 2) ** 2)
+    return 12742 * math.asin(math.sqrt(h))
 
 
 def nfc(text):
@@ -225,6 +240,16 @@ class Archive:
                 clauses.append(CAPTURE if trash == "capture" else NOFACE)
             else:
                 raise ValueError("보기를 다시 골라 주세요.")
+        for key, op in (("from", ">="), ("to", "<=")):
+            if value := get(key):
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+                    raise ValueError("날짜를 다시 골라 주세요.")
+                clauses.append(f"a.day {op} ?")
+                params.append(value)
+        if people := get("people"):
+            ids = [int(x) for x in people.split(",") if x.isdigit()][:12]
+            clauses.append(f"a.id IN (SELECT asset_id FROM faces WHERE person_id IN ({','.join('?' * len(ids))}))" if ids else "0")
+            params.extend(ids)
         if year := get("year"):
             if not re.fullmatch(r"\d{4}", year):
                 raise ValueError("연도를 다시 골라 주세요.")
@@ -365,6 +390,90 @@ class Archive:
                 FROM asset_tags t JOIN assets a ON a.id=t.asset_id GROUP BY t.name ORDER BY last DESC
             """).fetchall()
         return {"albums": [dict(r) for r in rows]}
+
+    def trips(self):
+        """집에서 40 km 넘게 떨어진 곳에서 찍은 날을 이어 여행 · 나들이로 묶는다(2일 넘게 비면 끊는다)."""
+        with self.open() as conn:
+            rows = conn.execute("""SELECT a.id, a.day, a.thumb, p.country, p.region, p.city, p.lat, p.lon
+                                   FROM assets a LEFT JOIN places p ON p.id=a.place_id""").fetchall()
+        located = [r for r in rows if r["lat"] is not None]
+        if not located:
+            return {"trips": [], "home": None}
+        home = Counter((r["region"], r["city"]) for r in located).most_common(1)[0][0]
+        near = [r for r in located if (r["region"], r["city"]) == home]
+        lat, lon = sum(r["lat"] for r in near) / len(near), sum(r["lon"] for r in near) / len(near)
+        per_day, located_day = Counter(r["day"] for r in rows), defaultdict(list)
+        for r in located:
+            located_day[r["day"]].append(r)
+        away = {}
+        for day, items in located_day.items():
+            far = [r for r in items if distance_km(lat, lon, r["lat"], r["lon"]) > TRIP_KM]
+            if len(far) >= max(3, len(items) / 2):
+                away[day] = far
+        runs, current = [], []
+        for day in sorted(away):
+            if current and (date.fromisoformat(day) - date.fromisoformat(current[-1])).days > 2:
+                runs.append(current)
+                current = []
+            current.append(day)
+        if current:
+            runs.append(current)
+        trips = []
+        for days in runs:
+            count = sum(per_day[d] for d in days)
+            if count < TRIP_MIN:
+                continue
+            far = [r for d in days for r in away[d]]
+            abroad = Counter(r["country"] for r in far).most_common(1)[0][0]
+            towns = [t for t, _ in Counter(r["city"] or r["region"] for r in far if r["country"] == abroad).most_common(2) if t]
+            place = " · ".join(([abroad] if abroad != "대한민국" else []) + towns[:1 if abroad != "대한민국" else 2])
+            first, last = days[0], days[-1]
+            cover = next((r["id"] for r in far if r["thumb"]), far[0]["id"])
+            trips.append({"first": first, "last": last, "days": (date.fromisoformat(last) - date.fromisoformat(first)).days + 1,
+                          "count": count, "place": place, "abroad": abroad != "대한민국", "cover": cover,
+                          "title": f"{int(first[:4])}년 {int(first[5:7])}월 · {place}"})
+        trips.reverse()
+        return {"trips": trips, "home": " ".join(x for x in home if x)}
+
+    def family_candidates(self):
+        """이름 없는 인물 가운데 서로 가장 자주 함께 나오는 둘을 잇고, 그 둘과 주로 나오는 사람을 붙인다(6명까지).
+        이미 이름을 붙였거나 그룹에 넣은 사람은 뺀다. 다른 경로(@)의 사진은 세지 않는다."""
+        with self.open() as conn:
+            names = dict(conn.execute("SELECT id, name FROM persons WHERE hidden=0"))
+            covers = dict(conn.execute("SELECT id, cover FROM persons"))
+            known = {p for p, n in names.items() if not n.startswith("인물 ")}
+            known |= {p for (p,) in conn.execute("SELECT person_id FROM group_members")}
+            together = defaultdict(set)
+            for asset, person in conn.execute("""SELECT f.asset_id, f.person_id FROM faces f JOIN assets a ON a.id=f.asset_id
+                                                 WHERE f.person_id IS NOT NULL AND a.rel NOT LIKE '@%'"""):
+                if person in names:
+                    together[asset].add(person)
+        size = Counter(p for people in together.values() for p in people)
+        pairs = defaultdict(Counter)
+        for people in together.values():
+            people = [p for p in people if size[p] >= 20]
+            for x, y in combinations(people, 2):
+                pairs[x][y] += 1
+                pairs[y][x] += 1
+        def partner(p):
+            return next(((q, n) for q, n in pairs[p].most_common() if q not in known), (None, 0))
+        candidates = sorted((p for p in size if size[p] >= 20 and p not in known), key=lambda p: -size[p])
+        groups, used = [], set()
+        for p in candidates:
+            q, n = partner(p)
+            if p in used or q is None or q in used or partner(q)[0] != p or n < 10 or n < 0.3 * min(size[p], size[q]):
+                continue
+            members = [p, q]
+            for r in candidates:
+                b, m = partner(r)
+                if len(members) < 6 and r not in used and r not in members and b in members and m >= 10 and m >= 0.3 * size[r]:
+                    members.append(r)
+            used.update(members)
+            shared = sum(1 for people in together.values() if len(people & set(members)) >= 2)
+            with_known = sum(1 for people in together.values() if people & set(members) and people & known)
+            groups.append({"members": [{"id": m, "name": names[m], "cover": covers.get(m), "assets": size[m]} for m in members],
+                           "together": shared, "withFamily": with_known})
+        return {"candidates": groups[:20]}
 
     def asset(self, identifier):
         row = self.asset_row(identifier)

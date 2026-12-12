@@ -125,3 +125,36 @@ class SourcesTest(unittest.TestCase):
         only = lambda path: [i["id"][0] for i in self.lib.desk_page({"source": [path], "media": ["all"]}, 10)["items"]]
         self.assertEqual(only("/kids"), ["e"])
         self.assertEqual(sorted(only("/photos")), ["a", "b", "c", "d"])
+
+
+class TripsTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "archive.sqlite3"
+        make(self.path)
+        with closing(archive.connect(self.path)) as conn, conn:
+            rows = [(f"h{n:019d}", f"2024/home/{n}.jpg", f"2024-03-{1 + n % 20:02d}T10:00:00", 1) for n in range(40)]
+            rows += [(f"t{n:019d}", f"2025/trip/{n}.jpg", f"2025-04-{26 + n % 3:02d}T10:00:00", 2) for n in range(18)]
+            rows += [(f"u{n:019d}", f"2025/trip/u{n}.jpg", "2025-04-27T12:00:00", None) for n in range(4)]
+            for identifier, rel, taken, place in rows:
+                conn.execute("""INSERT INTO assets(id, kind, rel, size, mtime, taken, day, date_source, place_id, thumb)
+                                VALUES (?, 'photo', ?, 1, 1, ?, ?, 'exif', ?, 1)""", (identifier, rel, taken, taken[:10], place))
+        self.lib = archive.Archive(self.path)
+
+    def test_days_away_from_home_become_one_trip(self):
+        trips = self.lib.trips()
+        self.assertEqual(trips["home"], "서울 종로구")
+        self.assertEqual(len(trips["trips"]), 1)
+        trip = trips["trips"][0]
+        self.assertEqual((trip["first"], trip["last"], trip["days"]), ("2025-04-26", "2025-04-28", 3))
+        self.assertEqual(trip["count"], 18 + 4 + 0)
+        self.assertEqual(trip["title"], "2025년 4월 · 베트남 · 다낭")
+
+    def test_date_range_and_people_filters(self):
+        found = self.lib.timeline({"from": ["2025-04-26"], "to": ["2025-04-28"]})["items"]
+        self.assertEqual(sum(len(day["items"]) if "items" in day else 1 for day in found) > 0, True)
+        clause, params = self.lib.filter_clause({"people": ["1,2"]})
+        self.assertIn("person_id IN (?,?)", clause)
+        with self.assertRaises(ValueError):
+            self.lib.filter_clause({"from": ["2025-4-1"]})
