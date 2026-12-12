@@ -8,7 +8,8 @@
       "from": "오너",
       "title": "보관함에서 영상을 지우면 R2 파일도 지워 용량이 바로 준다",
       "text": "지금 Memory Reel Share 보관함의 삭제 버튼(app.py delete_video)은 deleted_videos 에 적어 목록에서 숨기기만 하고 R2 codepoet-video-feed 의 파일은 남긴다. 그래서 지워도 R2 용량(무료 한도 10 GB)이 줄지 않는다. 12-10 에 숨긴 영상 네 편(약 2.5 GB)은 에이전트가 R2 에서 손으로 지웠다. 삭제하면 R2 파일도 지우되, 살아 있는 초대가 걸린 영상이면 먼저 알려 준다.",
-      "status": "new"
+      "status": "done",
+      "note": "2026-12-12 반영 — memory-reel-share v2026.12.12.1(tiny-solver/memory-reel-share#28). 삭제하면 R2 파일 · 표지를 지우고, 공유 중 초대가 걸리면 몇 개인지 먼저 묻는다. 이미 숨긴 29편의 R2 파일도 지웠다. 공지 없음(대표 전용 보관함)."
     },
     {
       "id": "share-copy-1080p",
@@ -16,7 +17,8 @@
       "from": "오너",
       "title": "공유용 영상은 1080p로 올려 R2 무료 한도(10 GB) 안에 둔다",
       "text": "Studio가 공유하려고 R2 codepoet-video-feed에 올리는 영상이 지금 4K(롱폼 한 편 약 1 GB · 13~14 Mbps)라 12-09 기준 버킷이 5.96 GB(무료 한도의 60%)다. 공유본은 1080p H.264(약 5 Mbps)로 올리고 4K 원본은 NAS에만 둔다 — 크기가 약 1/3로 준다. 이미 올라간 공유 중 영상도 1080p로 바꿀 수 있으면 좋다. 용량은 my-devops scripts/r2-usage-check.py 가 매일 보고 70%에서 경고한다.",
-      "status": "new"
+      "status": "done",
+      "note": "2026-12-12 반영 — memory-reel-share v2026.12.12.1(#28). 긴 변 1920 초과 영상은 1080p H.264 약 5 Mbps로 줄여 올린다(브라우저 올리기 · run.py --add-video). 공유 중이던 4K 6편도 같은 주소에 1080p로 바꿨다. NAS에 원본이 없던 3편은 먼저 Memory Reel/최종 영상/R2 공유본 4K 원본/에 받아 두었다. 공지 없음(대표 전용 보관함)."
     },
     {
       "id": "album-templates",
