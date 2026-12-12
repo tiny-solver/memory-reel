@@ -105,3 +105,9 @@ dialog { border: 0; padding: 0; width: 100vw; height: 100vh; max-width: none; ma
 .examples { margin: 0; padding-left: 1.1rem; line-height: 1.8; }
 .examples small { color: var(--muted); }
 .template .ask + .btn { margin-top: .5rem; }
+
+.hint-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.hint { border: 3px solid transparent; border-radius: 10px; padding: 0; background: none; cursor: pointer; text-align: center; }
+.hint img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 7px; display: block; }
+.hint small { color: var(--muted, #777); }
+.hint.selected { border-color: var(--accent, #2a6); }

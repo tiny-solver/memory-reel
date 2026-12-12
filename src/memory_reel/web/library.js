@@ -347,6 +347,37 @@ async function hideSelected(hidden) {
   showPeople(!hidden);
 }
 
+async function showHints(id) {
+  state.view = "hints";
+  $("#months").hidden = true;
+  await loadPeople(true);
+  const person = personById(id);
+  const { total, faces } = await api(`hints?person=${id}`);
+  const picked = new Set();
+  const count = el("span", { text: "" });
+  const send = async (rest) => {
+    const yes = [...picked];
+    const no = rest ? faces.map((f) => f.face).filter((f) => !picked.has(f)) : [];
+    await api("hints", { person: id, yes, no });
+    state.people = null;
+    showHints(id);
+  };
+  const addButton = el("button", { class: "btn primary", type: "button", onclick: () => send(true) }, "고른 얼굴 넣고 나머지는 아니에요 ", count);
+  const refresh = () => { count.textContent = `(${picked.size})`; };
+  refresh();
+  setHeader(`${person ? person.name : "인물"}일 수도 있는 얼굴`,
+    `남은 후보 ${total.toLocaleString()}개 · 같은 시기 사진의 얼굴과 닮은 순서 · ${person ? person.name : "이 사람"}이 맞는 얼굴만 눌러 고르세요`,
+    [addButton, el("a", { class: "btn", href: `#/person/${id}`, text: "인물로" })]);
+  if (!faces.length) { $("#content").replaceChildren(el("p", { class: "empty", text: "확인할 얼굴이 더 없습니다." })); return; }
+  $("#content").replaceChildren(el("div", { class: "hint-grid" }, faces.map((f) => {
+    const node = el("button", { class: "hint", type: "button", title: f.day || "", onclick: () => {
+      if (picked.has(f.face)) picked.delete(f.face); else picked.add(f.face);
+      node.classList.toggle("selected", picked.has(f.face));
+      refresh();
+    } }, el("img", { src: face(f.face), loading: "lazy", alt: "" }), el("small", { text: f.day || "" }));
+    return node;
+  })));
+}
 async function showPerson(id) {
   await loadPeople();
   const person = personById(id) || (await loadPeople(true), personById(id));
@@ -356,6 +387,7 @@ async function showPerson(id) {
     el("button", { class: "btn", type: "button", text: "이름 바꾸기", onclick: async () => { const name = prompt("이름", person.name); if (name) { await api("person", { id: person.id, name }); state.people = null; route(); } } }),
     el("button", { class: "btn", type: "button", text: "생일", onclick: async () => { const birth = prompt("생일 (예: 2000-01-31). 나이를 날짜 옆에 보여 줍니다.", person.birth || ""); if (birth !== null) { await api("person", { id: person.id, birth: birth.trim() || null }); state.people = null; route(); } } }),
     person.confirmed ? null : el("button", { class: "btn primary", type: "button", text: "이 이름이 맞아요", onclick: async () => { await api("person", { id: person.id, confirmed: true }); state.people = null; route(); } }),
+    person.hints ? el("a", { class: "btn primary", href: `#/hints/${person.id}`, text: `이 사람일 수도 있는 얼굴 ${person.hints.toLocaleString()}개 확인` }) : null,
     el("a", { class: "btn", href: "#/people", text: "인물 목록" })];
   $("#subtitle").dataset.base = person.confirmed ? "한 사람의 타임라인" : "한 사람의 타임라인 · 이름은 태그에서 추정(확인 전)";
   await showTimeline({ person: id }, person.name, $("#subtitle").dataset.base, actions);
@@ -668,6 +700,7 @@ async function route() {
     if (view === "place") { setNav("places"); return await showPlace(rest); }
     if (view === "albums") { setNav("albums"); return await showAlbums(); }
     if (view === "album") { setNav("albums"); return await showAlbum(rest.join("/")); }
+    if (view === "hints") { setNav("people"); return await showHints(Number(rest[0])); }
     if (view === "trip") { setNav("albums"); return await showTimeline({ from: rest[0], to: rest[1] }, rest[2] || "여행", `${rest[0]} – ${rest[1]}`, [el("a", { class: "btn", href: "#/albums", text: "여행 · 앨범 목록" })]); }
     if (view === "together") { setNav("people"); return await showTimeline({ people: rest[0] }, "함께 자주 나온 사람들", "이 사람들 중 누구라도 나온 사진", [el("a", { class: "btn", href: "#/people", text: "인물" })]); }
     if (view === "templates") { setNav("templates"); return await showTemplates(); }

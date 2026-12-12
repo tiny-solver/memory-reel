@@ -158,3 +158,26 @@ class TripsTest(unittest.TestCase):
         self.assertIn("person_id IN (?,?)", clause)
         with self.assertRaises(ValueError):
             self.lib.filter_clause({"from": ["2025-4-1"]})
+
+
+class HintsTest(unittest.TestCase):
+    def test_confirmed_hints_move_faces_and_leave_the_list(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "archive.sqlite3"
+        make(path)
+        with closing(archive.connect(path)) as conn, conn:
+            conn.execute("""INSERT INTO assets(id, kind, rel, size, mtime, taken, day, date_source, thumb)
+                            VALUES (?, 'photo', '@k/1.jpg', 1, 1, '2024-05-01T10:00:00', '2024-05-01', 'exif', 1)""", ("f" * 20,))
+            me = conn.execute("INSERT INTO persons(name) VALUES ('최윤슬')").lastrowid
+            other = conn.execute("INSERT INTO persons(name) VALUES ('인물 9')").lastrowid
+            for n in (1, 2):
+                conn.execute("INSERT INTO faces(face, asset_id, person_id, box, score, size) VALUES (?, ?, ?, '[]', 0.9, 80)", ("f" * 20 + f"-{n}", "f" * 20, other))
+                conn.execute("INSERT INTO face_hints VALUES (?, ?, ?)", ("f" * 20 + f"-{n}", me, 0.8 - n / 10))
+        lib = archive.Archive(path)
+        found = lib.hints({"person": [str(me)]})
+        self.assertEqual((found["total"], found["faces"][0]["face"]), (2, "f" * 20 + "-1"))
+        lib.answer_hints({"person": me, "yes": ["f" * 20 + "-1"], "no": ["f" * 20 + "-2"]})
+        self.assertEqual(lib.hints({"person": [str(me)]})["total"], 0)
+        self.assertEqual(lib.timeline({"person": [str(me)]})["total"], 1)
+        self.assertEqual(next(p for p in lib.people()["people"] if p["id"] == me)["hints"], 0)

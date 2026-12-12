@@ -567,7 +567,7 @@ class Handler(BaseHTTPRequestHandler):
                 routes = {"/api/index": studio.scan, "/api/tag": studio.tag,
                           "/api/render": studio.start_render, "/api/person-search": studio.face_search,
                           "/api/library/person": studio.archive.edit_person, "/api/library/merge": studio.archive.merge,
-                          "/api/library/group": studio.archive.edit_group, "/api/library/face": studio.archive.move_face,
+                          "/api/library/group": studio.archive.edit_group, "/api/library/face": studio.archive.move_face, "/api/library/hints": studio.archive.answer_hints,
                           "/api/library/trash/mark": studio.trash.mark, "/api/library/trash/remove": studio.trash.remove,
                           "/api/library/trash/restore": studio.trash.restore, "/api/library/trash/purge": studio.trash.purge}
                 if path not in routes:
@@ -625,7 +625,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "templates":
             self.send_json(json.loads((Path(__file__).with_name("templates.json")).read_text(encoding="utf-8")))
             return
-        pages = {"summary": studio.library_summary, "people": lib.people, "places": lib.places, "albums": lib.albums, "trips": lib.trips, "family": lib.family_candidates, "trash": studio.trash.summary, "work": studio.work.list,
+        pages = {"summary": studio.library_summary, "people": lib.people, "places": lib.places, "albums": lib.albums, "trips": lib.trips, "family": lib.family_candidates, "hints": lambda: lib.hints(query), "trash": studio.trash.summary, "work": studio.work.list,
                  "timeline": lambda: lib.timeline(query), "month": lambda: lib.month_cursor(query)}
         if path in pages:
             if path != "summary" and not lib.ready():
