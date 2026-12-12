@@ -117,7 +117,7 @@ function renderSources() {
   const all = state.desk.sources;
   if (!all.length) sources.append(node("p", "source-placeholder", "NAS · Drive · 로컬 폴더"));
   for (const source of all) {
-    const name = source.path.split(/[\\/]/).filter(Boolean).at(-1) || source.path;
+    const name = source.name || source.path.split(/[\\/]/).filter(Boolean).at(-1) || source.path;
     const item = button("", "source-item" + (source.path === state.source ? " current" : ""),
       () => changeSpace("library", source.path));
     item.title = source.path;

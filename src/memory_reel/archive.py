@@ -82,6 +82,10 @@ NOFACE = ("(a.kind='photo' AND (a.camera LIKE 'Apple%' OR a.camera LIKE 'samsung
 DESK_DATES = {"filename": "path", "folder": "path", "video": "video-metadata"}
 
 
+# 기본 경로 밖 사진의 rel 앞머리: "@<키>/…" (사진 폴더 이름은 "@" 로 시작하지 않는다 — 색인이 건너뛴다)
+SOURCE_MARK = "@"
+
+
 def nfc(text):
     return unicodedata.normalize("NFC", text or "")
 
@@ -134,6 +138,31 @@ class Archive:
         with self.open() as conn:
             row = conn.execute("SELECT value FROM meta WHERE key='root'").fetchone()
         return row[0] if row else None
+
+    def sources(self):
+        """색인한 사진 경로들. 기본 경로(root) 밖의 것은 rel 이 "@<키>/" 로 시작한다."""
+        with self.open() as conn:
+            meta = dict(conn.execute("SELECT key, value FROM meta WHERE key IN ('root', 'sources')").fetchall())
+        extra = json.loads(meta.get("sources") or "{}")
+        return {"": {"name": "NAS 사진", "path": meta.get("root") or ""}, **extra}
+
+    def source_counts(self):
+        with self.open() as conn:
+            counts = dict(conn.execute(
+                "SELECT CASE WHEN rel LIKE '@%' THEN substr(rel, 2, instr(rel, '/') - 2) ELSE '' END, count(*) "
+                "FROM assets GROUP BY 1").fetchall())
+        return [{"key": key, "name": source["name"], "path": source["path"], "cached": False,
+                 "count": counts.get(key, 0)} for key, source in self.sources().items()]
+
+    def locate(self, rel):
+        """rel 을 (경로 뿌리, 뿌리 아래 상대 경로)로 나눈다."""
+        if rel.startswith(SOURCE_MARK):
+            key, _, rest = rel[1:].partition("/")
+            source = self.sources().get(key)
+            if not source or not key:
+                raise FileNotFoundError("색인에 없는 사진 경로입니다.")
+            return Path(source["path"]), rest
+        return Path(self.root() or "/"), rel
 
     def asset_row(self, identifier):
         if not ASSET_ID.fullmatch(identifier):
@@ -240,6 +269,12 @@ class Archive:
         chosen["kind"] = [{"all": "", "": "photo"}.get(get("media"), get("media"))]
         where, params = self.filter_clause(chosen)
         clauses = [where.removeprefix(" WHERE ")] if where else []
+        if path := get("source"):
+            key = next((k for k, s in self.sources().items() if s["path"] == path), None)
+            if key is None:
+                raise ValueError("색인에 없는 사진 경로입니다.")
+            clauses.append("a.rel LIKE ?" if key else "a.rel NOT LIKE ?")
+            params = [*params, f"{SOURCE_MARK}{key}/%" if key else f"{SOURCE_MARK}%"]
         if text := fold(get("q").strip()[:180]):
             clauses.append("""(instr(fold(a.rel), ?) > 0
                 OR a.id IN (SELECT asset_id FROM asset_tags WHERE instr(fold(name), ?) > 0)

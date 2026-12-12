@@ -1,6 +1,7 @@
 """Read video dates and places and make poster frames (runs inside the Studio container on the NAS).
 
-Usage: docker exec -i <studio container> python - ROOT OUT_DIR < nas_videos.py
+Usage: docker exec -i <studio container> python - ROOT OUT_DIR [SOURCE_KEY] < nas_videos.py
+SOURCE_KEY 를 주면 기본 사진 폴더 밖의 경로로 보고 rel 앞에 "@<키>/" 를 붙인다.
 Writes OUT_DIR/videos.jsonl (id, rel, size, mtime, taken, offset, lat, lon, duration, width, height)
 and OUT_DIR/thumbs/ab/<id>.jpg. Files listed with a poster are skipped, so it can be stopped and run again;
 files without one are read again.
@@ -77,10 +78,10 @@ def poster(path, target, duration):
     return target.is_file()
 
 
-def work(root, out, path):
+def work(root, out, path, prefix=""):
     info = path.stat()
     identifier = content_id(path, info.st_size)
-    meta = {"id": identifier, "kind": "video", "rel": str(path.relative_to(root)), "size": info.st_size,
+    meta = {"id": identifier, "kind": "video", "rel": prefix + str(path.relative_to(root)), "size": info.st_size,
             "mtime": int(info.st_mtime)}
     try:
         meta.update(probe(path))
@@ -96,6 +97,7 @@ def work(root, out, path):
 
 def main():
     root, out = Path(sys.argv[1]), Path(sys.argv[2])
+    prefix = f"@{sys.argv[3]}/" if len(sys.argv) > 3 and sys.argv[3] else ""
     out.mkdir(parents=True, exist_ok=True)
     listing = out / "videos.jsonl"
     seen = set()
@@ -111,11 +113,11 @@ def main():
         dirs[:] = sorted(d for d in dirs if not d.startswith(("@", ".", "#")))
         for name in sorted(names):
             path = Path(directory) / name
-            if path.suffix.lower() in VIDEOS and not name.startswith(".") and str(path.relative_to(root)) not in seen:
+            if path.suffix.lower() in VIDEOS and not name.startswith(".") and prefix + str(path.relative_to(root)) not in seen:
                 paths.append(path)
     print("videos to read:", len(paths), "already:", len(seen), flush=True)
     with listing.open("a", encoding="utf-8") as stream, ThreadPoolExecutor(2) as pool:
-        for number, meta in enumerate(pool.map(lambda p: work(root, out, p), paths), 1):
+        for number, meta in enumerate(pool.map(lambda p: work(root, out, p, prefix), paths), 1):
             stream.write(json.dumps(meta, ensure_ascii=False) + "\n")
             if number % 200 == 0:
                 stream.flush()

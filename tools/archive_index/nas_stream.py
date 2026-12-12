@@ -1,6 +1,7 @@
 """Stream a photo folder as a tar for the GPU indexer (runs on the NAS, Python 3.8 stdlib only).
 
-Usage: ssh nas 'python3 - ROOT [DONE_IDS_FILE]' < nas_stream.py | python gpu_index.py OUT
+Usage: ssh nas 'python3 - ROOT [DONE_IDS_FILE] [SOURCE_KEY]' < nas_stream.py | python gpu_index.py OUT
+SOURCE_KEY 를 주면 기본 사진 폴더 밖의 경로로 보고 rel 앞에 "@<키>/" 를 붙인다.
 
 Entries:
   img/<id>   original image bytes (pax: mr.rel, mr.size, mr.mtime)
@@ -43,6 +44,7 @@ def files(root):
 
 def main():
     root = sys.argv[1]
+    prefix = "@%s/" % sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else ""
     done = set()
     if len(sys.argv) > 2 and os.path.isfile(sys.argv[2]):
         with open(sys.argv[2]) as stream:
@@ -50,7 +52,7 @@ def main():
     counts = {"img": 0, "big": 0, "vid": 0, "json": 0, "seen": 0, "skip": 0, "error": 0}
     out = tarfile.open(mode="w|", fileobj=sys.stdout.buffer, format=tarfile.PAX_FORMAT)
     for path in files(root):
-        rel = os.path.relpath(path, root)
+        rel = prefix + os.path.relpath(path, root)
         ext = os.path.splitext(path)[1].lower()
         try:
             info = os.stat(path)

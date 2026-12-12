@@ -78,7 +78,8 @@ class Trash:
         with self.open() as conn, conn:
             if data.get("marked", True):
                 for identifier in ids:
-                    self.lib.asset_row(identifier)
+                    if self.lib.asset_row(identifier)["rel"].startswith(archive.SOURCE_MARK):
+                        raise ValueError("NAS 사진 폴더 밖에서 읽어 온 사진은 여기서 지울 수 없어요. 원래 폴더에서 지워 주세요.")
                 conn.executemany("INSERT OR IGNORE INTO marks VALUES (?, ?)", [(i, now().isoformat()) for i in ids])
             else:
                 conn.executemany("DELETE FROM marks WHERE asset_id=?", [(i,) for i in ids])
