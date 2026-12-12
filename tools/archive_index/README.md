@@ -31,7 +31,8 @@ python build_archive.py --work out --videos videos.jsonl --tags tags-carry.json 
 - 그 경로를 읽을 때 `nas_stream.py`와 `nas_videos.py`의 마지막 인자로 같은 키를 준다. 그러면 자료의 `rel`이 `@KEY/…`로 시작한다.
 - 같은 파일이 기본 경로에도 있으면 기본 경로 쪽을 쓴다.
 - 기본 경로 밖의 사진은 읽기만 한다. Studio의 '지울 사진'에 담을 수 없다.
-- 다시 만들 때 예전 색인의 얼굴은 예전 인물에 그대로 남는다. 새 경로에서 온 얼굴만 새로 묶인다.
+- 다시 만들 때 예전 색인의 얼굴은 예전 인물에 그대로 남는다(예전 인물 하나 = 새 인물 하나). 다른 경로에서 온 새 얼굴은 이미 있는 인물에 넣지 않고 '인물 N'으로 따로 둔다 — 아이 얼굴은 점수만으로 잘 갈리지 않는다.
+- GPU 작업 폴더는 한 번 읽은 파일을 다 기억한다. 올린 뒤 `drop_missing.py`로 원본이 없어진 항목(중복 정리 · 휴지통)을 뺀다: `docker exec -i <studio> python - /data/archive.sqlite3 --apply < drop_missing.py`
 
 ```bash
 ssh nas 'python3 - "/volume1/homes/tinysolver/보관/키즈노트-앨범-원본" /tmp/done.txt kidsnote' < nas_stream.py | ./venv/bin/python gpu_index.py out
