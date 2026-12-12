@@ -109,12 +109,25 @@ def fold(text):
     return nfc(text).casefold()
 
 
+HINTS = """
+CREATE TABLE IF NOT EXISTS face_hints (
+    face TEXT PRIMARY KEY REFERENCES faces(face) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+    score REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS face_hints_person ON face_hints(person_id, score);
+"""
+
+
 def connect(path, *, create=False):
     conn = sqlite3.connect(path, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     if create:
         conn.executescript(SCHEMA)
+    if create or not conn.execute("SELECT 1 FROM sqlite_master WHERE name='face_hints'").fetchone():
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='faces'").fetchone():
+            conn.executescript(HINTS)
     return conn
 
 
@@ -359,6 +372,7 @@ class Archive:
         with self.open() as conn:
             rows = conn.execute("""
                 SELECT p.id, p.name, p.confirmed, p.birth, p.hidden, p.cover,
+                       (SELECT count(*) FROM face_hints h WHERE h.person_id=p.id) AS hints,
                        count(DISTINCT f.asset_id) AS assets, min(a.day) AS first, max(a.day) AS last
                 FROM persons p JOIN faces f ON f.person_id=p.id JOIN assets a ON a.id=f.asset_id
                 GROUP BY p.id ORDER BY p.confirmed DESC, assets DESC
@@ -527,6 +541,25 @@ class Archive:
                 SELECT group_id, ? FROM group_members WHERE person_id IN ({marks})""", (target, *sources))
             conn.execute(f"DELETE FROM persons WHERE id IN ({marks})", sources)
         return {"ok": True, "id": target}
+
+    def hints(self, query):
+        """이 사람일 수도 있는 얼굴(같은 시기 얼굴과 닮은 순). 사람이 보고 맞는 것만 넣는다."""
+        person = int((query.get("person") or ["0"])[0])
+        with self.open() as conn:
+            total = conn.execute("SELECT count(*) FROM face_hints WHERE person_id=?", (person,)).fetchone()[0]
+            rows = conn.execute("""SELECT h.face, h.score, a.id AS asset, a.day FROM face_hints h
+                                   JOIN faces f ON f.face=h.face JOIN assets a ON a.id=f.asset_id
+                                   WHERE h.person_id=? ORDER BY h.score DESC LIMIT 60""", (person,)).fetchall()
+        return {"total": total, "faces": [dict(r) for r in rows]}
+
+    def answer_hints(self, data):
+        person, yes, no = data.get("person"), data.get("yes") or [], data.get("no") or []
+        if type(person) is not int or not all(isinstance(f, str) and FACE_ID.fullmatch(f) for f in yes + no):
+            raise ValueError("얼굴을 다시 골라 주세요.")
+        with self.open() as conn, conn:
+            conn.executemany("UPDATE faces SET person_id=? WHERE face=?", [(person, f) for f in yes])
+            conn.executemany("DELETE FROM face_hints WHERE face=? AND person_id=?", [(f, person) for f in yes + no])
+        return {"ok": True, "added": len(yes)}
 
     def move_face(self, data):
         face, person = data.get("face"), data.get("person")
