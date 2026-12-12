@@ -272,7 +272,7 @@ def keep_edits(conn, old_path):
     old_faces = defaultdict(list)
     for face, person in old.execute("SELECT face, person_id FROM faces WHERE person_id IS NOT NULL"):
         old_faces[person].append(face)
-    mapped = {}
+    mapped, claimed = {}, set()
     rows = old.execute("SELECT id, name, confirmed, hidden, birth FROM persons ORDER BY confirmed DESC, id").fetchall()
     for person, name, confirmed, hidden, birth in rows:
         counts = Counter(new_person[f] for f in old_faces.get(person, ()) if f in new_person)
@@ -280,23 +280,53 @@ def keep_edits(conn, old_path):
             continue
         main = counts.most_common(1)[0][0]
         for other, shared in counts.items():
-            if other != main and other in sizes and shared >= 0.3 * sizes[other]:
+            if main in claimed:
+                break
+            if other != main and other not in claimed and other in sizes and shared >= 0.3 * sizes[other]:
                 conn.execute("UPDATE faces SET person_id=? WHERE person_id=?", (main, other))
                 conn.execute("DELETE FROM persons WHERE id=?", (other,))
                 sizes[main] += sizes.pop(other)
                 for face, owner in list(new_person.items()):
                     if owner == other:
                         new_person[face] = main
+        if main in claimed:
+            # 새 묶음 하나에 예전 인물 둘이 모였다 — 예전대로 따로 둔다(얼굴은 아래에서 예전 인물로 돌아간다).
+            main = conn.execute("INSERT INTO persons(name, confirmed) VALUES (?, 0)", (name,)).lastrowid
+        claimed.add(main)
         mapped[person] = main
-        if confirmed or hidden or birth or not name.startswith("인물 "):
-            conn.execute("UPDATE persons SET name=?, confirmed=?, hidden=?, birth=COALESCE(?, birth) WHERE id=?",
-                         (name, confirmed, hidden, birth, main))
-    # 예전 색인에 있던 얼굴은 예전 인물에 그대로 둔다(화면에서 한 장씩 옮긴 것까지). 새 얼굴만 새로 묶인다.
+        conn.execute("UPDATE persons SET name=?, confirmed=?, hidden=?, birth=COALESCE(?, birth) WHERE id=?",
+                     (name, confirmed, hidden, birth, main))
+    # 예전 색인에 있던 얼굴은 예전 인물에 그대로 둔다(화면에서 한 장씩 옮긴 것 · 묶음 밖이던 것까지).
+    every_face = {face for (face,) in conn.execute("SELECT face FROM faces")}
     for person, faces in old_faces.items():
         if person in mapped:
             conn.executemany("UPDATE faces SET person_id=? WHERE face=?",
-                             [(mapped[person], face) for face in faces if face in new_person])
+                             [(mapped[person], face) for face in faces if face in every_face])
+    # 다른 경로(@키/)에서 온 새 얼굴은 이미 있던 인물에 넣지 않는다. 묶음마다 새 '인물 N'으로 두고 화면에서 합친다.
+    # (아이 얼굴은 점수만으로 잘 갈리지 않아, 어린이집 앨범 얼굴이 한 아이에게 쏠렸다.)
+    known = set(mapped.values())
+    spill = defaultdict(list)
+    for face, person in conn.execute("""SELECT f.face, f.person_id FROM faces f JOIN assets a ON a.id=f.asset_id
+                                        WHERE a.rel LIKE '@%' AND f.person_id IS NOT NULL"""):
+        if person in known:
+            spill[person].append(face)
+    number = conn.execute("SELECT max(id) FROM persons").fetchone()[0] or 0
+    for person, faces in spill.items():
+        number += 1
+        moved = conn.execute("INSERT INTO persons(name, confirmed, cover) VALUES (?, 0, ?)",
+                             (f"인물 {number}", faces[0])).lastrowid
+        conn.executemany("UPDATE faces SET person_id=? WHERE face=?", [(moved, face) for face in faces])
     conn.execute("DELETE FROM persons WHERE id NOT IN (SELECT DISTINCT person_id FROM faces WHERE person_id IS NOT NULL)")
+    conn.execute("""UPDATE persons SET cover=(SELECT face FROM faces WHERE person_id=persons.id ORDER BY score DESC LIMIT 1)
+                    WHERE cover IS NULL OR cover NOT IN (SELECT face FROM faces WHERE person_id=persons.id)""")
+    # 새로 생긴 이름 없는 인물은 예전 번호 다음부터 번호를 붙인다(같은 '인물 N' 이 둘이 되지 않게).
+    used = {name for (name,) in conn.execute("SELECT name FROM persons WHERE id IN (%s)" % ",".join("?" * len(claimed)),
+                                             tuple(claimed))} if claimed else set()
+    number = max([int(n.split()[-1]) for n in used if re.fullmatch(r"인물 \d+", n)] + [0])
+    for (person,) in conn.execute("SELECT id FROM persons WHERE name LIKE '인물 %' ORDER BY id").fetchall():
+        if person not in claimed:
+            number += 1
+            conn.execute("UPDATE persons SET name=? WHERE id=?", (f"인물 {number}", person))
     groups = old.execute("SELECT id, name FROM person_groups").fetchall()
     if groups:
         conn.execute("DELETE FROM person_groups")
