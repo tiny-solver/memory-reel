@@ -3,6 +3,7 @@ import json
 import shutil
 import tempfile
 import unittest
+from datetime import datetime
 
 from PIL import Image, ImageDraw
 
@@ -90,3 +91,14 @@ class TidyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NameTimeTest(unittest.TestCase):
+    def test_times_in_phone_and_messenger_file_names(self):
+        from zoneinfo import ZoneInfo
+        seoul = ZoneInfo("Asia/Seoul")
+        self.assertEqual(tidy.name_time("img_20231006160422025.jpg", seoul), datetime(2023, 10, 6, 16, 4, 22))
+        self.assertEqual(tidy.name_time("S__10133536_0_20240705152141620.jpg", seoul), datetime(2024, 7, 5, 15, 21, 41))
+        self.assertEqual(tidy.name_time("kakaotalk_1572096870717.mp4", seoul), datetime(2019, 10, 26, 22, 34, 30, 717000))
+        self.assertIsNone(tidy.name_time("1176.jpg", seoul))
+        self.assertIsNone(tidy.name_time("IMG_0023.JPG", seoul))
