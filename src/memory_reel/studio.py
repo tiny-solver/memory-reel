@@ -625,7 +625,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "templates":
             self.send_json(json.loads((Path(__file__).with_name("templates.json")).read_text(encoding="utf-8")))
             return
-        pages = {"summary": studio.library_summary, "people": lib.people, "places": lib.places, "albums": lib.albums, "trash": studio.trash.summary, "work": studio.work.list,
+        pages = {"summary": studio.library_summary, "people": lib.people, "places": lib.places, "albums": lib.albums, "trips": lib.trips, "family": lib.family_candidates, "trash": studio.trash.summary, "work": studio.work.list,
                  "timeline": lambda: lib.timeline(query), "month": lambda: lib.month_cursor(query)}
         if path in pages:
             if path != "summary" and not lib.ready():

@@ -274,6 +274,22 @@ async function showPeople(showHidden = false) {
           el("button", { class: "btn", type: "button", text: "지우기", onclick: async () => { if (confirm(`'${g.name}' 그룹을 지울까요? 사진과 인물은 그대로 남습니다.`)) { await api("group", { id: g.id, delete: true }); showPeople(); } } })))),
         el("button", { class: "btn", type: "button", text: "+ 새 그룹", onclick: async () => { const name = prompt("새 그룹 이름 (예: 친가, 어린이집 친구)"); if (name) { await api("group", { name, members: [...selection] }); showPeople(); } } })));
   }
+  if (!showHidden) {
+    const { candidates } = await api("family").catch(() => ({ candidates: [] }));
+    if (candidates.length) content.append(
+      el("h2", { class: "section-title", text: "가족 후보 · 자주 함께 나온 사람들" }),
+      el("p", { class: "why", text: "이름 없는 인물 가운데 서로 가장 자주 함께 찍힌 둘과, 그 둘과 주로 나오는 사람을 묶었습니다. 맞으면 그룹으로 만들고 이름을 붙이세요." }),
+      el("div", { class: "groups" }, candidates.map((c) => {
+        const ids = c.members.map((m) => m.id);
+        return el("div", { class: "group" },
+          el("strong", { text: `${c.members.length}명 · 함께 ${c.together.toLocaleString()}장` }),
+          el("small", { text: `우리 가족과 같이 나온 사진 ${c.withFamily.toLocaleString()}장` }),
+          el("div", { class: "faces" }, c.members.map((m) => el("a", { href: `#/person/${m.id}`, title: `${m.name} · ${m.assets}장` }, el("img", { src: face(m.cover), alt: m.name })))),
+          el("div", { class: "links" },
+            el("a", { class: "btn primary", href: `#/together/${ids.join(",")}`, text: "모아 보기" }),
+            el("button", { class: "btn", type: "button", text: "그룹으로 만들기", onclick: async () => { const name = prompt("그룹 이름 (예: 시야네, 아인이네)"); if (name) { await api("group", { name, members: ids }); showPeople(); } } })));
+      })));
+  }
   const frequent = visible.filter((p) => p.assets >= 8 || p.confirmed);
   const rare = visible.filter((p) => !(p.assets >= 8 || p.confirmed));
   const card = (p) => {
@@ -425,8 +441,8 @@ async function showPlace(parts) {
 async function showAlbums() {
   state.view = "albums";
   $("#months").hidden = true;
-  const { albums } = await api("albums");
-  setHeader("여행 · 사건 앨범", `${albums.length}개 · 파일은 날짜 폴더 그대로 두고 태그로 모았습니다`);
+  const [{ albums }, { trips, home }] = await Promise.all([api("albums"), api("trips")]);
+  setHeader("여행 · 사건 앨범", `찾은 여행 · 나들이 ${trips.length}개 · 폴더 태그 앨범 ${albums.length}개`);
   const sections = new Map();
   for (const album of albums) {
     const [head, ...rest] = album.name.split("/");
@@ -435,7 +451,15 @@ async function showAlbums() {
   }
   const order = ["여행", "행사", "결혼식"];
   const keys = [...sections.keys()].sort((a, b) => (order.indexOf(a) + 1 || 9) - (order.indexOf(b) + 1 || 9));
-  $("#content").replaceChildren(...keys.flatMap((key) => [
+  const tripCards = trips.length ? [
+    el("h2", { class: "section-title", text: "찾은 여행 · 나들이" }),
+    el("p", { class: "why", text: `집(${home})에서 40 km 넘게 떨어진 곳에서 찍은 날을 이어 묶었습니다. 사진 위치와 날짜로 자동으로 찾습니다.` }),
+    el("div", { class: "cards" }, trips.map((t) =>
+      el("a", { class: "card", href: `#/trip/${t.first}/${t.last}/${enc(t.title)}` },
+        el("img", { src: thumb(t.cover), loading: "lazy", alt: "" }),
+        el("div", {}, el("strong", { text: t.title }),
+          el("small", { text: `${t.first.slice(5).replace("-", ".")}${t.days > 1 ? "–" + t.last.slice(5).replace("-", ".") : ""} · ${t.days}일 · ${t.count.toLocaleString()}개` })))))] : [];
+  $("#content").replaceChildren(...tripCards, ...keys.flatMap((key) => [
     el("h2", { class: "section-title", text: key }),
     el("div", { class: "cards" }, sections.get(key).map((a) =>
       el("a", { class: "card", href: "#/album/" + enc(a.name) },
@@ -644,6 +668,8 @@ async function route() {
     if (view === "place") { setNav("places"); return await showPlace(rest); }
     if (view === "albums") { setNav("albums"); return await showAlbums(); }
     if (view === "album") { setNav("albums"); return await showAlbum(rest.join("/")); }
+    if (view === "trip") { setNav("albums"); return await showTimeline({ from: rest[0], to: rest[1] }, rest[2] || "여행", `${rest[0]} – ${rest[1]}`, [el("a", { class: "btn", href: "#/albums", text: "여행 · 앨범 목록" })]); }
+    if (view === "together") { setNav("people"); return await showTimeline({ people: rest[0] }, "함께 자주 나온 사람들", "이 사람들 중 누구라도 나온 사진", [el("a", { class: "btn", href: "#/people", text: "인물" })]); }
     if (view === "templates") { setNav("templates"); return await showTemplates(); }
     if (view === "work") { setNav("work"); return rest[0] ? await showWork(rest[0]) : await showWorkList(); }
     if (view === "trash") { setNav("trash"); return await showTrash(rest[0] || ""); }
