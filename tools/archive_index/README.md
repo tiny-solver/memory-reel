@@ -1,6 +1,6 @@
 # 보관함 새 색인 만들기
 
-NAS 사진 폴더 전체를 색인해 `archive.sqlite3`와 미리보기를 만든다. Studio의 `/library`(타임라인 · 인물 · 장소 · 앨범)가 이것을 읽는다.
+NAS 사진 폴더와 등록한 다른 경로를 색인해 `archive.sqlite3`와 미리보기를 만든다. Studio의 `/library`(타임라인 · 인물 · 장소 · 앨범)가 이것을 읽는다.
 
 | 단계 | 어디서 | 하는 일 |
 |---|---|---|
@@ -22,3 +22,19 @@ python build_archive.py --work out --videos videos.jsonl --tags tags-carry.json 
 - **얼굴 모델**: buffalo_l 가중치는 비상업 연구용 라이선스다. 혼자 보는 보관함에서만 쓴다.
 - **다시 만들 때**: `--keep-from 옛-archive.sqlite3`를 주면 화면에서 붙인 이름 · 확인 · 숨김 · 생일 · 합치기 · 그룹을 얼굴 ID로 새 DB에 잇는다. 옛 DB는 새 DB와 다른 파일이어야 한다.
 - **지운 사진**: 다시 만들 때 Studio 데이터 폴더의 `trash.sqlite3`를 `--trash`로 준다. 휴지통에 있거나 영구 삭제한 것은 새 색인에 넣지 않는다.
+
+## 사진 경로 더하기
+
+사진이 있는 곳은 경로로만 받는다. Google Drive · iCloud · 내 컴퓨터 사진을 그 경로에 가져다 두는 방법(동기화 · 내보내기 · 복사)은 쓰는 사람이 정한다.
+
+- 기본 경로는 `--root`(NAS `Photos`)다. 그 밖의 경로는 키를 하나 정해 `--source KEY=이름=Studio 컨테이너 안 경로`로 준다. 키는 영문 소문자 · 숫자 · `-`.
+- 그 경로를 읽을 때 `nas_stream.py`와 `nas_videos.py`의 마지막 인자로 같은 키를 준다. 그러면 자료의 `rel`이 `@KEY/…`로 시작한다.
+- 같은 파일이 기본 경로에도 있으면 기본 경로 쪽을 쓴다.
+- 기본 경로 밖의 사진은 읽기만 한다. Studio의 '지울 사진'에 담을 수 없다.
+- 다시 만들 때 예전 색인의 얼굴은 예전 인물에 그대로 남는다. 새 경로에서 온 얼굴만 새로 묶인다.
+
+```bash
+ssh nas 'python3 - "/volume1/homes/tinysolver/보관/키즈노트-앨범-원본" /tmp/done.txt kidsnote' < nas_stream.py | ./venv/bin/python gpu_index.py out
+docker exec <studio> python /data/archive-work/nas_videos.py "/Volumes/nas-home/보관/키즈노트-앨범-원본" /data/archive kidsnote
+python build_archive.py ... --source "kidsnote=키즈노트=/Volumes/nas-home/보관/키즈노트-앨범-원본" --keep-from live.sqlite3 --trash trash.sqlite3
+```

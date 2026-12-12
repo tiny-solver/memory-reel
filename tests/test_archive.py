@@ -98,3 +98,30 @@ class ArchiveTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SourcesTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.path = Path(self.folder.name) / "archive.sqlite3"
+        make(self.path)
+        with closing(archive.connect(self.path)) as conn, conn:
+            conn.execute("""INSERT INTO meta VALUES ('sources', '{"kids": {"name": "키즈노트", "path": "/kids"}}')""")
+            conn.execute("""INSERT INTO assets(id, kind, rel, size, mtime, taken, day, date_source, thumb)
+                            VALUES (?, 'photo', '@kids/2021-03/e.jpg', 1, 1, '2021-03-02T10:00:00', '2021-03-02', 'exif', 1)""",
+                         ("e" * 20,))
+        self.lib = archive.Archive(self.path)
+
+    def test_extra_path_resolves_and_counts_apart(self):
+        self.assertEqual(self.lib.locate("@kids/2021-03/e.jpg"), (Path("/kids"), "2021-03/e.jpg"))
+        self.assertEqual(self.lib.locate("2024/2024-01/a.jpg"), (Path("/photos"), "2024/2024-01/a.jpg"))
+        with self.assertRaises(FileNotFoundError):
+            self.lib.locate("@gone/x.jpg")
+        counts = {s["name"]: s["count"] for s in self.lib.source_counts()}
+        self.assertEqual(counts, {"NAS 사진": 4, "키즈노트": 1})
+
+    def test_desk_filters_by_path(self):
+        only = lambda path: [i["id"][0] for i in self.lib.desk_page({"source": [path], "media": ["all"]}, 10)["items"]]
+        self.assertEqual(only("/kids"), ["e"])
+        self.assertEqual(sorted(only("/photos")), ["a", "b", "c", "d"])

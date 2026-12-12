@@ -291,6 +291,12 @@ def keep_edits(conn, old_path):
         if confirmed or hidden or birth or not name.startswith("인물 "):
             conn.execute("UPDATE persons SET name=?, confirmed=?, hidden=?, birth=COALESCE(?, birth) WHERE id=?",
                          (name, confirmed, hidden, birth, main))
+    # 예전 색인에 있던 얼굴은 예전 인물에 그대로 둔다(화면에서 한 장씩 옮긴 것까지). 새 얼굴만 새로 묶인다.
+    for person, faces in old_faces.items():
+        if person in mapped:
+            conn.executemany("UPDATE faces SET person_id=? WHERE face=?",
+                             [(mapped[person], face) for face in faces if face in new_person])
+    conn.execute("DELETE FROM persons WHERE id NOT IN (SELECT DISTINCT person_id FROM faces WHERE person_id IS NOT NULL)")
     groups = old.execute("SELECT id, name FROM person_groups").fetchall()
     if groups:
         conn.execute("DELETE FROM person_groups")
@@ -311,11 +317,19 @@ def main():
         parser.add_argument("--" + name, required=name not in ("videos", "tags", "people", "people-config"))
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--min-person", type=int, default=6)
+    parser.add_argument("--source", action="append", default=[], metavar="KEY=이름=경로",
+                        help='기본 경로(--root) 밖의 사진 경로. rel 이 "@KEY/" 로 시작하는 자료가 여기서 왔다')
     parser.add_argument("--keep-from", help="a previous archive.sqlite3 whose names, merges and groups to keep")
     parser.add_argument("--trash", help="trash.sqlite3 from the studio: items in it stay out of the new index")
     parser.add_argument("--merge", type=float, default=0.6, help="join clusters whose mean faces are this similar")
     args = parser.parse_args()
     work = Path(args.work)
+    sources = {}
+    for spec in args.source:
+        key, name, path = (spec.split("=", 2) + ["", ""])[:3]
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", key) or not name or not path:
+            parser.error(f"--source 는 KEY=이름=경로 입니다(KEY 는 영문 소문자 · 숫자 · -): {spec}")
+        sources[key] = {"name": name, "path": path}
 
     # Assets
     assets = {}
@@ -323,7 +337,10 @@ def main():
         if not meta.get("rel"):
             return
         current = assets.get(meta["id"])
-        if current is None or (current.get("stub") and not meta.get("stub")):
+        # 같은 파일이 기본 사진 폴더와 다른 경로에 다 있으면 기본 사진 폴더 쪽을 쓴다.
+        moved_home = (current is not None and current["rel"].startswith("@") and not meta["rel"].startswith("@")
+                      and not meta.get("stub"))
+        if current is None or moved_home or (current.get("stub") and not meta.get("stub")):
             assets[meta["id"]] = dict(meta)
     for meta in lines(work / "media.jsonl"):
         add(meta)  # videos not yet read by nas_videos.py stay as stubs dated by name or folder
@@ -462,7 +479,8 @@ def main():
     with conn:
         conn.executemany("INSERT INTO meta VALUES (?, ?)", [
             ("root", args.root), ("built", datetime.now(KST).isoformat(timespec="minutes")),
-            ("face_model", "InsightFace buffalo_l (SCRFD + ArcFace)"), ("threshold", str(args.threshold))])
+            ("face_model", "InsightFace buffalo_l (SCRFD + ArcFace)"), ("threshold", str(args.threshold)),
+            ("sources", json.dumps(sources, ensure_ascii=False))])
         place_ids = {}
         for key, members in places.items():
             lat = sum(m["lat"] for m in members) / len(members)

@@ -150,8 +150,9 @@ class Studio:
 
     def library_original(self, identifier):
         row = self.archive.asset_row(identifier)
-        root = Path(self.archive.root() or "/").resolve()
-        path = (root / row["rel"]).resolve(strict=True)
+        root, rel = self.archive.locate(row["rel"])
+        root = root.resolve()
+        path = (root / rel).resolve(strict=True)
         if not path.is_relative_to(root) or not path.is_file():
             raise FileNotFoundError("원본 파일을 찾을 수 없습니다.")
         return row, path
@@ -216,7 +217,7 @@ class Studio:
         ready = self.archive.ready()
         if ready:
             summary = self.archive.summary()
-            sources = [{"path": self.archive.root() or "", "cached": False, "count": summary["photos"] + summary["videos"]}]
+            sources = self.archive.source_counts()
             tags, years = self.archive.desk_filters()
         return {"token": self.token, "archive": ready, "sources": sources, "tags": tags, "years": years,
                 "demoTags": ["가족", "소율", "엄마", "아빠"],
@@ -300,7 +301,8 @@ class Studio:
             row = self.archive.asset_row(identifier)
             if row["kind"] != "photo":
                 raise FileNotFoundError("사진이 아닙니다.")
-            return {**dict(row), "root": self.archive.root()}
+            root, rel = self.archive.locate(row["rel"])
+            return {**dict(row), "root": str(root), "rel": rel}
         with closing(catalog.open_catalog(self.db)) as conn:
             row = conn.execute("SELECT * FROM photos WHERE id=?", (identifier,)).fetchone()
         if row is None:
