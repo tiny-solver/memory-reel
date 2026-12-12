@@ -620,6 +620,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def library_get(self, studio, path, query):
         lib = studio.archive
+        if path == "templates":
+            self.send_json(json.loads((Path(__file__).with_name("templates.json")).read_text(encoding="utf-8")))
+            return
         pages = {"summary": studio.library_summary, "people": lib.people, "places": lib.places, "albums": lib.albums, "trash": studio.trash.summary, "work": studio.work.list,
                  "timeline": lambda: lib.timeline(query), "month": lambda: lib.month_cursor(query)}
         if path in pages:
