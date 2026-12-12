@@ -600,6 +600,33 @@ async function showWork(name) {
   await refresh();
 }
 
+// Production templates: what the agent can make, read-only ------------------
+async function showTemplates() {
+  state.view = "templates";
+  $("#months").hidden = true;
+  const { templates } = await api("templates");
+  setHeader("제작 템플릿", "AI에게 말로 시키면 이 순서로 만듭니다. 고른 템플릿과 바꿀 점을 대화에서 알려 주세요");
+  $("#content").replaceChildren(...templates.map((t) => {
+    const copy = el("button", { class: "btn", type: "button", text: "말 복사",
+      onclick: async () => { await navigator.clipboard.writeText(t.ask).catch(() => {}); copy.textContent = "복사함"; } });
+    return el("article", { class: "template", id: "template-" + t.id },
+      el("h2", { class: "section-title", text: t.title }),
+      el("p", { class: "why", text: t.summary }),
+      el("h3", { text: "예상 결과" }),
+      el("table", { class: "results" },
+        el("thead", {}, el("tr", {}, ["결과물", "화면 비율", "길이", "화질", "음악"].map((h) => el("th", { text: h })))),
+        el("tbody", {}, t.results.map((r) => el("tr", {}, [r.name, r.ratio, r.length, r.quality, r.music].map((v) => el("td", { text: v })))))),
+      el("h3", { text: "제작 순서와 도구" }),
+      el("ol", { class: "steps" }, t.steps.map((s) => el("li", { class: "done" }, el("strong", { text: s.name }), el("small", { text: s.tool })))),
+      el("h3", { text: "예시" }),
+      el("ul", { class: "examples" }, t.examples.map((e) => el("li", {},
+        e.href ? el("a", { href: e.href, text: e.title }) : el("strong", { text: e.title }),
+        el("small", { text: " · " + e.note })))),
+      el("h3", { text: "AI에게 이렇게 말하세요" }),
+      el("p", { class: "ask big", text: t.ask }), copy);
+  }));
+}
+
 // Routing ----------------------------------------------------------------
 async function route() {
   clearTimeout(workTimer);
@@ -617,6 +644,7 @@ async function route() {
     if (view === "place") { setNav("places"); return await showPlace(rest); }
     if (view === "albums") { setNav("albums"); return await showAlbums(); }
     if (view === "album") { setNav("albums"); return await showAlbum(rest.join("/")); }
+    if (view === "templates") { setNav("templates"); return await showTemplates(); }
     if (view === "work") { setNav("work"); return rest[0] ? await showWork(rest[0]) : await showWorkList(); }
     if (view === "trash") { setNav("trash"); return await showTrash(rest[0] || ""); }
     setNav("timeline");
@@ -631,7 +659,15 @@ async function start() {
   const summary = await api("summary").catch((error) => ({ error: error.message }));
   state.token = summary.token || "";
   if (!summary.ready) {
-    setHeader("새 색인이 아직 없습니다", summary.error || "색인을 만든 뒤 다시 열어 주세요.");
+    // 색인이 없어도 제작 템플릿은 볼 수 있다.
+    const notReady = () => {
+      if (location.hash.startsWith("#/templates")) { setNav("templates"); return showTemplates().catch(() => {}); }
+      setNav("");
+      $("#content").replaceChildren();
+      setHeader("새 색인이 아직 없습니다", summary.error || "색인을 만든 뒤 다시 열어 주세요.");
+    };
+    window.addEventListener("hashchange", notReady);
+    notReady();
     return;
   }
   $("#summary").textContent = `사진 ${summary.photos.toLocaleString()} · 동영상 ${summary.videos.toLocaleString()} · 인물 ${summary.persons} · 장소 ${summary.places} · 앨범 ${summary.albums}` + (summary.built ? ` · 색인 ${summary.built.slice(0, 10)}` : "");

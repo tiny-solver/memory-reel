@@ -27,4 +27,4 @@ Repository = "https://github.com/tiny-solver/memory-reel"
 where = ["src"]
 
 [tool.setuptools.package-data]
-memory_reel = ["web/*.html", "web/*.css", "web/*.js", "web/demo/*.jpg", "web/demo/manifest.json", "web/demo/sample.mp4"]
+memory_reel = ["templates.json", "web/*.html", "web/*.css", "web/*.js", "web/demo/*.jpg", "web/demo/manifest.json", "web/demo/sample.mp4"]

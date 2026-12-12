@@ -1,0 +1,47 @@
+{
+  "templates": [
+    {
+      "id": "family-timecapsule",
+      "title": "두 가족 타임캡슐 · 숏폼 + 롱폼",
+      "summary": "사진 한 장에 나온 가족을 기준으로 여러 해의 사진과 동영상을 모아, 세로 숏폼과 가로 롱폼 두 편을 만듭니다.",
+      "results": [
+        {"name": "숏폼", "ratio": "세로 9:16", "length": "1–3분", "quality": "1080p 공유본(4K 원본은 NAS)", "music": "고른 곡 한 곡"},
+        {"name": "롱폼", "ratio": "가로 16:9", "length": "6–19분", "quality": "1080p 공유본(4K 원본은 NAS)", "music": "고른 곡 여러 곡을 이어서"}
+      ],
+      "steps": [
+        {"name": "기준 사진 찾기", "tool": "보관함 색인에서 보내 준 사진의 원본 찾기 (memory-reel find)"},
+        {"name": "같은 사람 찾기", "tool": "인물 얼굴 묶음 + 얼굴 특징값 검색 (memory-reel people find)"},
+        {"name": "고르기", "tool": "비전 모델로 장면 보기 · 같은 사진은 한 장만 · 뺀 이유를 AI 작업에 기록"},
+        {"name": "확인 받기", "tool": "애매한 컷은 번호 붙인 확인 시트로 물어봄"},
+        {"name": "영상 만들기", "tool": "FFmpeg 렌더 · 사진 카드 연출 · 동영상 클립 · 배경음악 (memory-reel render)"},
+        {"name": "보관함에 올리기", "tool": "1080p 공유본으로 영상 보관함에 넣기 (run.py --add-video)"}
+      ],
+      "examples": [
+        {"title": "제주 친구네 가족 타임캡슐", "note": "처음 만든 판 · 2026-11-30 · 원본은 NAS Memory Reel/최종 영상"},
+        {"title": "아인이네 가족과 함께한 날들 · 숏폼", "href": "/library/04478659bc2dcad9d5bda922d4fb5c75", "note": "세로 · 약 3분 · 사진 33장 · 동영상 클립 6개"},
+        {"title": "아인이네 가족과 함께한 날들 · 롱폼", "href": "/library/8e42be6326814c0f0787e603460ee94f", "note": "가로 · 약 10분 · 사진 67장 · 동영상 클립 18개"},
+        {"title": "고른 사진과 뺀 이유", "href": "#/work/ain-family", "note": "AI 작업 화면"}
+      ],
+      "ask": "○○네 가족 사진이야(사진 첨부). 제주 친구네처럼 숏폼이랑 롱폼 만들어 줘. 넣지 말 것: (장소 · 사람)"
+    },
+    {
+      "id": "trip-one-minute",
+      "title": "여행 폴더 1분 영상",
+      "summary": "여행 폴더 하나를 읽어 주제별로 묶고, 좋은 사진을 골라 1분 영상으로 만듭니다.",
+      "results": [
+        {"name": "1분 영상", "ratio": "가로 16:9", "length": "1분", "quality": "1080p", "music": "없음(원하면 한 곡)"}
+      ],
+      "steps": [
+        {"name": "폴더 읽기", "tool": "여행 폴더 색인 (memory-reel index)"},
+        {"name": "사진 보기", "tool": "집 GPU 비전 모델(gemma4-e4b)이 장면 · 주제 · 표정을 적음"},
+        {"name": "비슷한 컷 묶기", "tool": "비슷한 장면을 한 묶음으로"},
+        {"name": "고르기", "tool": "하루 5장 · 주제마다 6장까지"},
+        {"name": "영상 만들기", "tool": "FFmpeg 렌더 (memory-reel render)"}
+      ],
+      "examples": [
+        {"title": "2025년 4월 세부 여행", "href": "#/work/2025-cebu", "note": "사진 381장 → 23장 · 60초"}
+      ],
+      "ask": "○○ 여행 폴더 정리해. 주제로 묶고 좋은 사진을 골라 1분 영상으로 만들어"
+    }
+  ]
+}
