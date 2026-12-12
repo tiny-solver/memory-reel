@@ -103,6 +103,23 @@ def video_time(path, zone):
     return None
 
 
+NAME_TIME = re.compile(r"(?<!\d)(20\d\d)(\d\d)(\d\d)[_-]?(\d\d)(\d\d)(\d\d)\d{0,3}(?!\d)")
+NAME_EPOCH_MS = re.compile(r"(?<!\d)(1[2-7]\d{11})(?!\d)")
+
+
+def name_time(name, zone):
+    """Times written into file names: 20231006160422025 (phone, messenger) or 1570319412552 (Unix ms, KakaoTalk)."""
+    if found := NAME_TIME.search(name):
+        try:
+            return usable(datetime(*map(int, found.groups())))
+        except ValueError:
+            pass
+    if found := NAME_EPOCH_MS.search(name):
+        moment = datetime.fromtimestamp(int(found[1]) / 1000, tz=timezone.utc)
+        return usable(moment.astimezone(zone).replace(tzinfo=None) if zone else moment.replace(tzinfo=None))
+    return None
+
+
 def path_day(parts):
     for part in reversed(parts):
         found = catalog.dated_path(Path(part))
@@ -138,6 +155,8 @@ def read_file(root, rel, zone):
         source = "video-metadata" if moment else None
     if not moment and (moment := takeout_time(path, zone)):
         source = "takeout"
+    if not moment and (moment := name_time(Path(rel).name, zone)):
+        source = "file-name"
     if not moment and (moment := path_day([Path(rel).name])):
         source = "file-name"
     if not moment and (moment := path_day(Path(rel).parts[:-1])):
